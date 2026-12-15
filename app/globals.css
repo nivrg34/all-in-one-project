@@ -1,0 +1,239 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --page-bg: #f7f8f5;
+  --surface: #ffffff;
+  --surface-subtle: #f2f6f1;
+  --surface-muted: #e8efe7;
+  --border: #e2e8e0;
+  --border-strong: #cbd6cc;
+  --text-primary: #17251c;
+  --text-secondary: #4f5f53;
+  --text-muted: #718074;
+  --text-faint: #87958a;
+  --accent-soft: #eef7f1;
+  --accent-softer: #dceee2;
+  --accent-border: #bfdfca;
+  --accent-light: #94c9a8;
+  --accent-medium: #61aa7d;
+  --accent: #378a5d;
+  --accent-button: #246f4a;
+  --accent-button-hover: #1d593d;
+  --accent-link: #1d593d;
+  --accent-deep: #153a2b;
+  --logo-highlight: #f3bd83;
+  --hero-gradient: linear-gradient(125deg, #edf5ed 0%, #f5f7ef 58%, #f8eee3 100%);
+}
+
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --page-bg: #0c1110;
+  --surface: #151d1a;
+  --surface-subtle: #1b2722;
+  --surface-muted: #25352d;
+  --border: #304039;
+  --border-strong: #41554a;
+  --text-primary: #f1f6f1;
+  --text-secondary: #c2cec5;
+  --text-muted: #9aaca0;
+  --text-faint: #819387;
+  --accent-soft: #203a2b;
+  --accent-softer: #284a35;
+  --accent-border: #36684a;
+  --accent-light: #609b70;
+  --accent-medium: #2f8150;
+  --accent: #287446;
+  --accent-button: #246d40;
+  --accent-button-hover: #1b5833;
+  --accent-link: #a7dbb5;
+  --accent-deep: #d1eed8;
+  --logo-highlight: #f3bd83;
+  --hero-gradient: linear-gradient(125deg, #182820 0%, #1b2722 58%, #30271f 100%);
+}
+
+[data-theme="ocean"] {
+  color-scheme: light;
+  --page-bg: #f4f8fa;
+  --surface: #ffffff;
+  --surface-subtle: #edf4f7;
+  --surface-muted: #e0edf2;
+  --border: #d7e3e9;
+  --border-strong: #bfd0da;
+  --text-primary: #183143;
+  --text-secondary: #4e6575;
+  --text-muted: #718897;
+  --text-faint: #899ca7;
+  --accent-soft: #eaf4f8;
+  --accent-softer: #d5e9f1;
+  --accent-border: #b6d7e5;
+  --accent-light: #83b9cf;
+  --accent-medium: #5799b6;
+  --accent: #367f9f;
+  --accent-button: #2c6687;
+  --accent-button-hover: #24536f;
+  --accent-link: #245c7a;
+  --accent-deep: #183e55;
+  --logo-highlight: #e8ba7c;
+  --hero-gradient: linear-gradient(125deg, #eaf4f7 0%, #f1f7f8 58%, #f7f0e7 100%);
+}
+
+[data-theme="plum"] {
+  color-scheme: light;
+  --page-bg: #f8f6f9;
+  --surface: #ffffff;
+  --surface-subtle: #f3eff6;
+  --surface-muted: #eae3ef;
+  --border: #e3dce8;
+  --border-strong: #d1c4d9;
+  --text-primary: #30243a;
+  --text-secondary: #64566e;
+  --text-muted: #83758c;
+  --text-faint: #9a8ea2;
+  --accent-soft: #f1eaf5;
+  --accent-softer: #e5d7ed;
+  --accent-border: #d0b8df;
+  --accent-light: #b697ca;
+  --accent-medium: #9470ad;
+  --accent: #795793;
+  --accent-button: #68477f;
+  --accent-button-hover: #563a6b;
+  --accent-link: #604178;
+  --accent-deep: #412b53;
+  --logo-highlight: #edbd91;
+  --hero-gradient: linear-gradient(125deg, #f1eaf5 0%, #f6f1f7 58%, #f8eee6 100%);
+}
+
+@theme inline {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --color-white: var(--surface);
+  --color-slate-50: var(--surface-subtle);
+  --color-slate-100: var(--surface-muted);
+  --color-slate-200: var(--border);
+  --color-slate-300: var(--border-strong);
+  --color-slate-400: var(--text-faint);
+  --color-slate-500: var(--text-muted);
+  --color-slate-600: var(--text-secondary);
+  --color-slate-700: var(--text-secondary);
+  --color-slate-800: var(--text-primary);
+  --color-slate-900: var(--text-primary);
+  --color-slate-950: var(--text-primary);
+  --color-indigo-50: var(--accent-soft);
+  --color-indigo-100: var(--accent-softer);
+  --color-indigo-200: var(--accent-border);
+  --color-indigo-300: var(--accent-light);
+  --color-indigo-400: var(--accent-medium);
+  --color-indigo-500: var(--accent);
+  --color-indigo-600: var(--accent-button);
+  --color-indigo-700: var(--accent-button-hover);
+  --color-indigo-800: var(--accent-link);
+  --color-indigo-900: var(--accent-deep);
+  --color-indigo-950: var(--accent-deep);
+  --color-canvas: var(--page-bg);
+  --color-panel: var(--surface);
+  --color-panel-soft: var(--surface-subtle);
+  --color-line: var(--border);
+  --color-ink: var(--text-primary);
+  --color-ink-muted: var(--text-secondary);
+  --color-ink-soft: var(--text-muted);
+  --color-accent: var(--accent-button);
+  --color-accent-hover: var(--accent-button-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-link: var(--accent-link);
+}
+
+body {
+  background-color: var(--page-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+a[href],
+button,
+input,
+select,
+textarea {
+  transition-property:
+    color, background-color, border-color, box-shadow, transform, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+::selection {
+  background: var(--accent-border);
+  color: var(--accent-deep);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+.home-hero {
+  background: var(--hero-gradient);
+  border-color: var(--border);
+}
+
+.tool-links-scrollbar {
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .tool-links-scrollbar {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+
+  .tool-links-scrollbar::-webkit-scrollbar {
+    height: 4px;
+  }
+
+  .tool-links-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .tool-links-scrollbar::-webkit-scrollbar-thumb {
+    background-color: var(--border-strong);
+    border-radius: 999px;
+  }
+
+  .tool-links-scrollbar::-webkit-scrollbar-button {
+    display: none;
+    height: 0;
+    width: 0;
+  }
+}
+
+[data-theme="midnight"] .text-indigo-600,
+[data-theme="midnight"] .text-indigo-700,
+[data-theme="midnight"] .hover\:text-indigo-600:hover,
+[data-theme="midnight"] .hover\:text-indigo-700:hover {
+  color: var(--accent-link);
+}
+
+[data-theme="midnight"] .hover\:bg-indigo-700:hover {
+  background-color: var(--accent-button-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  body,
+  a[href],
+  button,
+  input,
+  select,
+  textarea {
+    transition-duration: 0.01ms;
+  }
+}

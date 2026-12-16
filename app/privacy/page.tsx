@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
+import { sitePath } from "@/lib/site-url";
 
 export const metadata: Metadata = {
   title: "Privacy",
   description:
     "Learn how Handy Tools handles files and information when you use its browser-based tools.",
-  alternates: { canonical: "/privacy" },
+  alternates: { canonical: sitePath("/privacy") },
   openGraph: {
     title: "Privacy | Handy Tools",
     description:
       "Learn how Handy Tools handles files and information when you use its browser-based tools.",
     type: "website",
-    url: "/privacy",
+    url: sitePath("/privacy"),
   },
 };
 

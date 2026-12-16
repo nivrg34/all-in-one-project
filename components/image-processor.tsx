@@ -9,6 +9,7 @@ import {
 import { Button, FileDropBox } from "@/components/tool-controls";
 import { ResultCard } from "@/components/result-card";
 import { usePersistedInputs } from "@/hooks/use-persisted-inputs";
+import { basePath } from "@/lib/site-url";
 import {
   getOperationSizeError,
   MAX_OPERATION_SIZE_LABEL,
@@ -254,7 +255,7 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
 
   function getWorker(): Worker {
     if (workerRef.current) return workerRef.current;
-    const worker = new Worker("/image-processing.worker.js");
+    const worker = new Worker(`${basePath}/image-processing.worker.js`);
     worker.onmessage = handleWorkerMessage;
     worker.onerror = (event) => {
       event.preventDefault();

@@ -5,6 +5,7 @@ import {
   compressPdfFile,
   imagesToPdf,
   mergePdfFiles,
+  rotatePdfFile,
   splitPdfFile,
 } from "../lib/pdf-tools.ts";
 
@@ -85,4 +86,20 @@ test("PDF tools report invalid PDFs and invalid split sizes clearly", async () =
 
   await assert.rejects(splitPdfFile(broken, 1), /corrupted or use a feature/i);
   await assert.rejects(splitPdfFile(broken, 0), /positive whole number/i);
+});
+
+test("PDF rotator applies the selected angle to every page", async () => {
+  const source = await makePdf("sample.pdf", [
+    [100, 200],
+    [300, 400],
+  ]);
+  const output = await rotatePdfFile(source, 90);
+  const result = await PDFDocument.load(output.bytes);
+
+  assert.equal(output.name, "sample-rotated.pdf");
+  assert.deepEqual(
+    result.getPages().map((page) => page.getRotation().angle),
+    [90, 90],
+  );
+  await assert.rejects(rotatePdfFile(source, 45), /90, 180, or 270/i);
 });

@@ -11,7 +11,12 @@ import {
   MAX_OPERATION_SIZE_LABEL,
 } from "@/lib/file-limits";
 
-export type PdfToolMode = "merge" | "split" | "images" | "compress";
+export type PdfToolMode =
+  | "merge"
+  | "split"
+  | "images"
+  | "compress"
+  | "rotate";
 
 type PdfToolOutput = PdfOutput & {
   url: string;
@@ -27,6 +32,7 @@ const actionLabels: Record<PdfToolMode, string> = {
   split: "Split PDF",
   images: "Create PDF",
   compress: "Re-save PDF",
+  rotate: "Rotate PDF",
 };
 
 function formatFileSize(bytes: number): string {
@@ -97,7 +103,7 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
   const [files, setFiles] = useState<File[]>([]);
   const [pagesPerFile, setPagesPerFile] = usePersistedInputs(
     `pdf-${mode}`,
-    "1",
+    mode === "rotate" ? "90" : "1",
     isPagesPerFile,
   );
   const [outputs, setOutputs] = useState<PdfToolOutput[]>([]);
@@ -236,7 +242,8 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
           id: requestId,
           mode,
           files,
-          pagesPerFile: Number(pagesPerFile),
+          pagesPerFile: mode === "split" ? Number(pagesPerFile) : 1,
+          rotationDegrees: mode === "rotate" ? Number(pagesPerFile) : 90,
         });
       });
       worker.terminate();
@@ -302,7 +309,9 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
         ? "Choose a PDF to create downloadable page groups."
         : mode === "images"
           ? "Choose JPEG or PNG images to create an A4 PDF."
-          : "Choose a PDF to re-save and compare its file size.";
+            : mode === "compress"
+              ? "Choose a PDF to re-save and compare its file size."
+              : "Choose a PDF and rotate every page before downloading.";
 
   return (
     <div className="space-y-5">
@@ -462,6 +471,22 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
                 type="number"
                 value={pagesPerFile}
               />
+            </label>
+          ) : null}
+
+          {mode === "rotate" ? (
+            <label className="block text-sm font-medium text-slate-700">
+              Rotate every page
+              <select
+                className="mt-2 block min-h-touch w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                disabled={isProcessing}
+                onChange={(event) => setPagesPerFile(event.currentTarget.value)}
+                value={pagesPerFile}
+              >
+                <option value="90">90° clockwise</option>
+                <option value="180">180°</option>
+                <option value="270">90° counterclockwise</option>
+              </select>
             </label>
           ) : null}
 

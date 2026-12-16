@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { RecentlyUsedTools } from "@/components/recent-tools";
 import { ToolCard } from "@/components/tool-card";
 import { filterToolsByQuery, type Tool } from "@/lib/tools";
@@ -25,6 +25,9 @@ const popularToolSlugs = [
 export function ToolsDirectory({ tools }: { tools: readonly Tool[] }) {
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
+  const searchId = useId();
   const searchTerm = query.trim().toLowerCase();
   const categories = Array.from(new Set(tools.map((tool) => tool.category))).sort(
     (left, right) => {
@@ -40,6 +43,8 @@ export function ToolsDirectory({ tools }: { tools: readonly Tool[] }) {
     .map((slug) => tools.find((tool) => tool.slug === slug))
     .filter((tool): tool is Tool => tool !== undefined);
   const searchedTools = filterToolsByQuery(tools, query);
+  const suggestions = query.trim() ? searchedTools.slice(0, 6) : [];
+  const showSuggestions = isSearchFocused && suggestions.length > 0;
   const filteredTools =
     activeCategory === "All"
       ? searchedTools
@@ -48,11 +53,19 @@ export function ToolsDirectory({ tools }: { tools: readonly Tool[] }) {
   function clearFilters() {
     setQuery("");
     setActiveCategory("All");
+    setActiveSuggestionIndex(-1);
+  }
+
+  function chooseSuggestion(tool: Tool) {
+    setQuery(tool.name);
+    setActiveCategory("All");
+    setActiveSuggestionIndex(-1);
+    setIsSearchFocused(false);
   }
 
   return (
     <>
-      <section className="home-hero relative mt-5 overflow-hidden rounded-card border px-5 py-9 sm:mt-7 sm:px-8 sm:py-12 lg:px-14">
+      <section className="home-hero relative mt-5 overflow-visible rounded-card border px-5 py-9 sm:mt-7 sm:px-8 sm:py-12 lg:px-14">
         <div className="mx-auto max-w-3xl text-center">
           <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-line bg-panel/75 px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-accent-link shadow-sm">
             A little help for everyday tasks
@@ -66,7 +79,7 @@ export function ToolsDirectory({ tools }: { tools: readonly Tool[] }) {
             No account or upload required.
           </p>
 
-          <label className="relative mx-auto mt-7 block max-w-2xl text-left">
+          <label className="relative z-10 mx-auto mt-7 block max-w-2xl text-left">
             <span className="sr-only">Search tools by name, category, or task</span>
             <svg
               aria-hidden="true"
@@ -89,13 +102,84 @@ export function ToolsDirectory({ tools }: { tools: readonly Tool[] }) {
               />
             </svg>
             <input
-              aria-controls="tool-grid"
+              aria-activedescendant={
+                showSuggestions && activeSuggestionIndex >= 0
+                  ? `${searchId}-suggestion-${suggestions[activeSuggestionIndex].slug}`
+                  : undefined
+              }
+              aria-autocomplete="list"
+              aria-controls={`${searchId}-suggestions`}
+              aria-expanded={showSuggestions}
               className="ui-search home-search"
-              onChange={(event) => setQuery(event.currentTarget.value)}
+              onBlur={() => {
+                window.setTimeout(() => setIsSearchFocused(false), 100);
+              }}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+                setActiveSuggestionIndex(-1);
+                setIsSearchFocused(true);
+              }}
+              onFocus={() => setIsSearchFocused(true)}
+              onKeyDown={(event) => {
+                if (!showSuggestions) {
+                  if (event.key === "Escape") setIsSearchFocused(false);
+                  return;
+                }
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setActiveSuggestionIndex((index) =>
+                    Math.min(index + 1, suggestions.length - 1),
+                  );
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setActiveSuggestionIndex((index) => Math.max(index - 1, 0));
+                } else if (
+                  event.key === "Enter" &&
+                  activeSuggestionIndex >= 0
+                ) {
+                  event.preventDefault();
+                  chooseSuggestion(suggestions[activeSuggestionIndex]);
+                } else if (event.key === "Escape") {
+                  setIsSearchFocused(false);
+                  setActiveSuggestionIndex(-1);
+                }
+              }}
               placeholder="What do you need to do?"
+              role="combobox"
               type="search"
               value={query}
             />
+            {showSuggestions ? (
+              <ul
+                className="absolute left-0 right-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-card border border-line bg-panel p-1.5 text-left shadow-xl"
+                id={`${searchId}-suggestions`}
+                role="listbox"
+              >
+                {suggestions.map((tool, index) => (
+                  <li
+                    aria-selected={index === activeSuggestionIndex}
+                    className={`flex min-h-touch cursor-pointer items-center justify-between gap-3 rounded-control px-3 py-2 text-sm ${
+                      index === activeSuggestionIndex
+                        ? "bg-accent-soft text-accent-link"
+                        : "text-ink-muted hover:bg-panel-soft hover:text-ink"
+                    }`}
+                    id={`${searchId}-suggestion-${tool.slug}`}
+                    key={tool.slug}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveSuggestionIndex(index)}
+                    onClick={() => chooseSuggestion(tool)}
+                    role="option"
+                  >
+                    <span className="min-w-0 truncate font-medium">
+                      {tool.name}
+                    </span>
+                    <span className="shrink-0 text-xs text-ink-soft">
+                      {tool.category}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </label>
 
           <ul

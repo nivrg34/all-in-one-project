@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { sitePath } from "./site-url.ts";
 
 export type Tool = {
   name: string;
@@ -120,6 +121,20 @@ export const tools = [
     description:
       "Re-save a PDF locally and compare file sizes; results vary by document.",
   },
+  {
+    name: "PDF to Word",
+    slug: "pdf-to-word",
+    category: "PDF",
+    description:
+      "Convert PDF text to an editable Word document or preserve page appearance as images.",
+  },
+  {
+    name: "PDF Page Rotator",
+    slug: "pdf-rotate",
+    category: "PDF",
+    description:
+      "Rotate every page in a PDF clockwise or counterclockwise in your browser.",
+  },
 ] satisfies readonly Tool[];
 
 export function getToolBySlug(slug: string): Tool {
@@ -131,7 +146,7 @@ export function getToolBySlug(slug: string): Tool {
 }
 
 export function getToolMetadata(tool: Tool): Metadata {
-  const path = `/tools/${tool.slug}`;
+  const path = sitePath(`/tools/${tool.slug}`);
   const title = `${tool.name} | Handy Tools`;
 
   return {

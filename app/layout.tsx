@@ -4,7 +4,7 @@ import { ViewTransition } from "react";
 import Script from "next/script";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
-import { siteUrl } from "@/lib/site-url";
+import { basePath, siteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -41,7 +41,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </ViewTransition>
         </main>
         <Footer />
-        <Script src="/theme-init.js" strategy="beforeInteractive" />
+        <Script src={`${basePath}/theme-init.js`} strategy="beforeInteractive" />
       </body>
     </html>
   );

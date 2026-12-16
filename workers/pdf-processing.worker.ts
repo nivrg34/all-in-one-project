@@ -2,17 +2,19 @@ import {
   compressPdfFile,
   imagesToPdf,
   mergePdfFiles,
+  rotatePdfFile,
   splitPdfFile,
   type PdfOutput,
 } from "../lib/pdf-tools";
 
-type PdfToolMode = "merge" | "split" | "images" | "compress";
+type PdfToolMode = "merge" | "split" | "images" | "compress" | "rotate";
 
 type PdfWorkerRequest = {
   id: number;
   mode: PdfToolMode;
   files: File[];
   pagesPerFile: number;
+  rotationDegrees: number;
 };
 
 type PdfWorkerResponse =
@@ -31,7 +33,7 @@ type PdfWorkerScope = {
 const workerScope = globalThis as unknown as PdfWorkerScope;
 
 workerScope.addEventListener("message", async ({ data }) => {
-  const { id, mode, files, pagesPerFile } = data;
+  const { id, mode, files, pagesPerFile, rotationDegrees } = data;
   workerScope.postMessage({
     id,
     type: "progress",
@@ -46,7 +48,9 @@ workerScope.addEventListener("message", async ({ data }) => {
           ? await splitPdfFile(files[0], pagesPerFile)
           : mode === "images"
             ? [await imagesToPdf(files)]
-            : [await compressPdfFile(files[0])];
+            : mode === "compress"
+              ? [await compressPdfFile(files[0])]
+              : [await rotatePdfFile(files[0], rotationDegrees)];
     workerScope.postMessage({ id, type: "success", outputs });
   } catch (caught) {
     workerScope.postMessage({

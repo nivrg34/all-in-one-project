@@ -56,6 +56,14 @@ This project is a static export; do not configure a Next.js server adapter or
 Workers runtime for it. Cloudflare's free plan and limits may change, so check
 the current plan details before launch.
 
+## GitHub Pages
+
+The `.github/workflows/deploy-pages.yml` workflow runs lint and tests, builds
+the static export with the repository subpath, and deploys it to GitHub Pages.
+Enable Pages for the repository under **Settings → Pages → Build and
+deployment → Source → GitHub Actions**. Each push to `main` then publishes the
+site at `https://karan2342.github.io/all-in-one/`.
+
 ## Clean URLs
 
 The public routes are extensionless, for example `/tools/pdf-merge` and

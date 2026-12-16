@@ -8,3 +8,15 @@ const siteOrigin =
   "http://localhost:3000";
 
 export const siteUrl = new URL(siteOrigin);
+export const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+export function sitePath(path: string): string {
+  if (!basePath) return path;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const trailingSlash = normalizedPath === "/" ? "" : "/";
+  return `${basePath}${normalizedPath}${trailingSlash}`;
+}
+
+export function absoluteSiteUrl(path: string): string {
+  return new URL(sitePath(path), siteUrl).toString();
+}

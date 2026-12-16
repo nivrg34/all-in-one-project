@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
 import { ToolsDirectory } from "@/components/tools-directory";
-import { siteUrl } from "@/lib/site-url";
+import { absoluteSiteUrl } from "@/lib/site-url";
 import { tools } from "@/lib/tools";
 
 export const metadata: Metadata = {
   title: "Free Online Tools | Handy Tools",
   description:
     "Use free browser-based calculators, image tools, PDF utilities, and converters. Your files stay on your device.",
-  alternates: { canonical: new URL("/", siteUrl) },
+  alternates: { canonical: absoluteSiteUrl("/") },
   openGraph: {
     title: "Free Online Tools | Handy Tools",
     description:
       "Use free browser-based calculators, image tools, PDF utilities, and converters. Your files stay on your device.",
     type: "website",
-    url: new URL("/", siteUrl),
+    url: absoluteSiteUrl("/"),
   },
 };
 

@@ -1,4 +1,4 @@
-import { EncryptedPDFError, PDFDocument } from "pdf-lib";
+import { degrees, EncryptedPDFError, PDFDocument } from "pdf-lib";
 
 export type PdfOutput = {
   name: string;
@@ -156,4 +156,22 @@ export async function imagesToPdf(files: readonly File[]): Promise<PdfOutput> {
 export async function compressPdfFile(file: File): Promise<PdfOutput> {
   const document = await loadPdf(file);
   return savePdf(document, `${baseName(file.name)}-compressed.pdf`);
+}
+
+export async function rotatePdfFile(
+  file: File,
+  rotationDegrees: number,
+): Promise<PdfOutput> {
+  if (![90, 180, 270].includes(rotationDegrees)) {
+    throw new RangeError("Choose a rotation of 90, 180, or 270 degrees.");
+  }
+
+  const document = await loadPdf(file);
+  for (const page of document.getPages()) {
+    page.setRotation(
+      degrees((page.getRotation().angle + rotationDegrees) % 360),
+    );
+  }
+
+  return savePdf(document, `${baseName(file.name)}-rotated.pdf`);
 }

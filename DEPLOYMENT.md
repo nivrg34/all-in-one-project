@@ -62,7 +62,7 @@ The `.github/workflows/deploy-pages.yml` workflow runs lint and tests, builds
 the static export with the repository subpath, and deploys it to GitHub Pages.
 Enable Pages for the repository under **Settings → Pages → Build and
 deployment → Source → GitHub Actions**. Each push to `main` then publishes the
-site at `https://karan2342.github.io/all-in-one/`.
+site at `https://nivrg34.github.io/all-in-one-project/`.
 
 ## Clean URLs
 

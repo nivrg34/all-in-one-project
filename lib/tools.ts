@@ -129,6 +129,27 @@ export const tools = [
       "Convert PDF text to an editable Word document or preserve page appearance as images.",
   },
   {
+    name: "Word to PDF",
+    slug: "word-to-pdf",
+    category: "PDF",
+    description:
+      "Convert a Word DOCX document into a PDF locally, with each rendered page preserved as an image.",
+  },
+  {
+    name: "Excel to PDF",
+    slug: "excel-to-pdf",
+    category: "PDF",
+    description:
+      "Export Excel worksheet values as printable PDF tables in your browser.",
+  },
+  {
+    name: "PDF to Images",
+    slug: "pdf-to-images",
+    category: "PDF",
+    description:
+      "Render PDF pages as downloadable PNG images locally in your browser.",
+  },
+  {
     name: "PDF Page Rotator",
     slug: "pdf-rotate",
     category: "PDF",

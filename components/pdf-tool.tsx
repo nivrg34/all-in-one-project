@@ -4,19 +4,23 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "rea
 import { Button } from "@/components/tool-controls";
 import { CalculatorPanel } from "@/components/calculator-fields";
 import { ResultCard } from "@/components/result-card";
+import { usePersistedInputs } from "@/hooks/use-persisted-inputs";
+import type { PdfOutput } from "@/lib/pdf-tools";
 import {
-  compressPdfFile,
-  imagesToPdf,
-  mergePdfFiles,
-  splitPdfFile,
-  type PdfOutput,
-} from "@/lib/pdf-tools";
+  getOperationSizeError,
+  MAX_OPERATION_SIZE_LABEL,
+} from "@/lib/file-limits";
 
 export type PdfToolMode = "merge" | "split" | "images" | "compress";
 
 type PdfToolOutput = PdfOutput & {
   url: string;
 };
+
+type PdfWorkerResponse =
+  | { id: number; type: "progress"; message: string }
+  | { id: number; type: "success"; outputs: PdfOutput[] }
+  | { id: number; type: "failure"; error: string };
 
 const actionLabels: Record<PdfToolMode, string> = {
   merge: "Merge PDFs",
@@ -39,22 +43,83 @@ function createPdfUrl(bytes: Uint8Array): string {
   );
 }
 
+function isPagesPerFile(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    (value === "" || /^\d{1,6}$/.test(value))
+  );
+}
+
+function isSupportedFile(file: File, imageMode: boolean): boolean {
+  const name = file.name.toLowerCase();
+  return imageMode
+    ? file.type === "image/jpeg" ||
+        file.type === "image/png" ||
+        /\.(jpe?g|png)$/.test(name)
+    : file.type === "application/pdf" || name.endsWith(".pdf");
+}
+
+function isPdfWorkerResponse(value: unknown): value is PdfWorkerResponse {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("id" in value) ||
+    typeof value.id !== "number" ||
+    !("type" in value)
+  ) {
+    return false;
+  }
+  if (value.type === "progress") {
+    return "message" in value && typeof value.message === "string";
+  }
+  if (value.type === "failure") {
+    return "error" in value && typeof value.error === "string";
+  }
+  return (
+    value.type === "success" &&
+    "outputs" in value &&
+    Array.isArray(value.outputs) &&
+    value.outputs.every(
+      (output) =>
+        typeof output === "object" &&
+        output !== null &&
+        "name" in output &&
+        typeof output.name === "string" &&
+        "bytes" in output &&
+        output.bytes instanceof Uint8Array &&
+        "pageCount" in output &&
+        typeof output.pageCount === "number",
+    )
+  );
+}
+
 export function PdfTool({ mode }: { mode: PdfToolMode }) {
   const [files, setFiles] = useState<File[]>([]);
-  const [pagesPerFile, setPagesPerFile] = useState("1");
+  const [pagesPerFile, setPagesPerFile] = usePersistedInputs(
+    `pdf-${mode}`,
+    "1",
+    isPagesPerFile,
+  );
   const [outputs, setOutputs] = useState<PdfToolOutput[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState("");
+  const [selectionError, setSelectionError] = useState("");
   const [status, setStatus] = useState("");
   const outputUrlsRef = useRef<string[]>([]);
+  const workerRef = useRef<Worker | null>(null);
+  const requestIdRef = useRef(0);
+  const cancelWorkerRef = useRef<(() => void) | null>(null);
+  const cancellationRef = useRef(false);
   const isMultiFile = mode === "merge" || mode === "images";
   const isImageMode = mode === "images";
   const accept = isImageMode
     ? "image/jpeg,image/png,.jpg,.jpeg,.png"
     : "application/pdf,.pdf";
   const canProcess =
-    files.length > 0 && (mode !== "merge" || files.length > 1);
+    files.length > 0 &&
+    !selectionError &&
+    (mode !== "merge" || files.length > 1);
   const workflowStep = outputs.length > 0 ? 3 : canProcess ? 2 : 1;
   const inputSize = files.reduce((total, file) => total + file.size, 0);
   const outputSize = outputs.reduce(
@@ -64,6 +129,7 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
 
   useEffect(
     () => () => {
+      workerRef.current?.terminate();
       for (const url of outputUrlsRef.current) URL.revokeObjectURL(url);
     },
     [],
@@ -77,9 +143,19 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
 
   function selectFiles(selectedFiles: FileList | File[]) {
     const selected = Array.from(selectedFiles);
-    setFiles(isMultiFile ? selected : selected.slice(0, 1));
+    const nextFiles = isMultiFile ? selected : selected.slice(0, 1);
+    const invalidFile = nextFiles.find(
+      (file) => !isSupportedFile(file, isImageMode),
+    );
+    const validationError = invalidFile
+      ? isImageMode
+        ? `"${invalidFile.name}" is not a supported JPEG or PNG image.`
+        : `"${invalidFile.name}" is not a PDF file.`
+      : getOperationSizeError(nextFiles);
+    setFiles(nextFiles);
+    setSelectionError(validationError ?? "");
     clearOutputs();
-    setError("");
+    setError(validationError ?? "");
     setStatus("");
   }
 
@@ -103,6 +179,10 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
 
   async function processFiles(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (selectionError) {
+      setError(selectionError);
+      return;
+    }
     if (!canProcess) {
       setError(
         mode === "merge"
@@ -116,15 +196,52 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
     setError("");
     setStatus("");
     setIsProcessing(true);
+    cancellationRef.current = false;
     try {
-      const results =
-        mode === "merge"
-          ? [await mergePdfFiles(files)]
-          : mode === "split"
-            ? await splitPdfFile(files[0], Number(pagesPerFile))
-            : mode === "images"
-              ? [await imagesToPdf(files)]
-              : [await compressPdfFile(files[0])];
+      requestIdRef.current += 1;
+      const requestId = requestIdRef.current;
+      const worker = new Worker(
+        new URL("../workers/pdf-processing.worker.ts", import.meta.url),
+        { type: "module" },
+      );
+      workerRef.current = worker;
+      const results = await new Promise<PdfOutput[]>((resolve, reject) => {
+        cancelWorkerRef.current = () =>
+          reject(new Error("PDF processing cancelled."));
+        worker.onmessage = (messageEvent: MessageEvent<unknown>) => {
+          if (!isPdfWorkerResponse(messageEvent.data)) {
+            reject(new Error("The PDF worker returned an invalid response."));
+            return;
+          }
+          if (messageEvent.data.id !== requestId) return;
+          if (messageEvent.data.type === "progress") {
+            setStatus(messageEvent.data.message);
+          } else if (messageEvent.data.type === "failure") {
+            reject(new Error(messageEvent.data.error));
+          } else {
+            resolve(messageEvent.data.outputs);
+          }
+        };
+        worker.onerror = (workerEvent) => {
+          workerEvent.preventDefault();
+          reject(
+            new Error(
+              workerEvent.message
+                ? `PDF worker failed: ${workerEvent.message}`
+                : "PDF worker failed. Try another file or browser.",
+            ),
+          );
+        };
+        worker.postMessage({
+          id: requestId,
+          mode,
+          files,
+          pagesPerFile: Number(pagesPerFile),
+        });
+      });
+      worker.terminate();
+      workerRef.current = null;
+      cancelWorkerRef.current = null;
       const createdUrls: string[] = [];
       let outputFiles: PdfToolOutput[];
       try {
@@ -143,14 +260,34 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
         `${outputFiles.length} PDF ${outputFiles.length === 1 ? "file is" : "files are"} ready to download.`,
       );
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "The PDF operation failed. Try another file.",
-      );
+      workerRef.current?.terminate();
+      workerRef.current = null;
+      if (cancellationRef.current) {
+        setStatus("Processing cancelled. Your original files are unchanged.");
+      } else {
+        setStatus("");
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "The PDF operation failed. Try another file.",
+        );
+      }
     } finally {
+      cancelWorkerRef.current = null;
+      cancellationRef.current = false;
       setIsProcessing(false);
     }
+  }
+
+  function cancelProcessing() {
+    cancellationRef.current = true;
+    requestIdRef.current += 1;
+    cancelWorkerRef.current?.();
+    cancelWorkerRef.current = null;
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    setIsProcessing(false);
+    setStatus("Processing cancelled. Your original files are unchanged.");
   }
 
   const fileLabel = isImageMode
@@ -213,6 +350,10 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
               Files stay on this device. PDF processing runs in your browser
               with pdf-lib; nothing is uploaded.
             </p>
+            <p className="mt-1 text-xs text-slate-500">
+              {isImageMode ? "JPEG or PNG images" : "PDF files"} · Maximum
+              combined size: {MAX_OPERATION_SIZE_LABEL}
+            </p>
           </div>
 
           <div
@@ -238,7 +379,7 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
             onDragOver={(event) => event.preventDefault()}
             onDrop={handleDrop}
           >
-            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-white text-xl text-indigo-600 shadow-sm ring-1 ring-slate-200">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-panel text-xl text-indigo-600 shadow-sm ring-1 ring-slate-200">
               ↑
             </span>
             <p className="mt-4 text-sm font-semibold text-slate-900">
@@ -342,6 +483,17 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
               {status}
             </p>
           ) : null}
+          {isProcessing ? (
+            <div className="space-y-2">
+              <progress
+                aria-label="PDF processing progress"
+                className="h-2 w-full accent-indigo-600"
+              />
+              <Button onClick={cancelProcessing} variant="secondary">
+                Cancel
+              </Button>
+            </div>
+          ) : null}
           <Button disabled={!canProcess || isProcessing} type="submit">
             {isProcessing ? "Working..." : actionLabels[mode]}
           </Button>
@@ -349,11 +501,22 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
         </CalculatorPanel>
 
         <ResultCard
+          copyText={
+            outputs.length
+              ? outputs
+                  .map(
+                    (output) =>
+                      `${output.name} — ${output.pageCount} ${output.pageCount === 1 ? "page" : "pages"}, ${formatFileSize(output.bytes.byteLength)}`,
+                  )
+                  .join("\n")
+              : undefined
+          }
           description={
             outputs.length > 0
               ? `${outputs.length} output ${outputs.length === 1 ? "file" : "files"} created.`
               : emptyDescription
           }
+          emptyState={emptyDescription}
           title={outputs.length > 0 ? "PDF ready" : "Your result"}
         >
           {outputs.length > 0 ? (
@@ -399,11 +562,7 @@ export function PdfTool({ mode }: { mode: PdfToolMode }) {
                 ))}
               </ul>
             </div>
-          ) : (
-            <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-500">
-              {emptyDescription}
-            </p>
-          )}
+          ) : null}
         </ResultCard>
       </div>
     </div>

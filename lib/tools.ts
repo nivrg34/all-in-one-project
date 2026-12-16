@@ -9,11 +9,11 @@ export type Tool = {
 
 export const tools = [
   {
-    name: "BS to AD Converter",
+    name: "Nepali Date Converter",
     slug: "bs-ad-converter",
     category: "Date & time",
     description:
-      "Convert between Bikram Sambat and Gregorian dates using a published year-by-year calendar table.",
+      "Convert dates between the Bikram Sambat and Gregorian calendars.",
   },
   {
     name: "QR Code Generator",

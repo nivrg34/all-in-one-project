@@ -1,7 +1,5 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Button } from "@/components/tool-controls";
 import {
   CalculatorInput,
   CalculatorPanel,
@@ -9,6 +7,7 @@ import {
   formatCalculatorNumber,
 } from "@/components/calculator-fields";
 import { ResultCard } from "@/components/result-card";
+import { usePersistedInputs } from "@/hooks/use-persisted-inputs";
 import {
   convertUnit,
   getUnitOptions,
@@ -16,105 +15,146 @@ import {
   type UnitCategory,
 } from "@/lib/unit-converter";
 
+type UnitInputs = {
+  category: UnitCategory;
+  value: string;
+  fromUnit: string;
+  toUnit: string;
+};
+
+const initialInputs: UnitInputs = {
+  category: "length",
+  value: "",
+  fromUnit: "m",
+  toUnit: "ft",
+};
+
+function isUnitCategory(value: unknown): value is UnitCategory {
+  return unitCategories.some((category) => category.value === value);
+}
+
+function isUnitInputs(value: unknown): value is UnitInputs {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("category" in value) ||
+    !isUnitCategory(value.category) ||
+    !("value" in value) ||
+    typeof value.value !== "string" ||
+    !("fromUnit" in value) ||
+    typeof value.fromUnit !== "string" ||
+    !("toUnit" in value) ||
+    typeof value.toUnit !== "string"
+  ) {
+    return false;
+  }
+
+  const options = getUnitOptions(value.category);
+  return (
+    options.some((option) => option.value === value.fromUnit) &&
+    options.some((option) => option.value === value.toUnit)
+  );
+}
+
 export function UnitConverter() {
-  const [category, setCategory] = useState<UnitCategory>("length");
-  const [value, setValue] = useState("");
-  const [fromUnit, setFromUnit] = useState("m");
-  const [toUnit, setToUnit] = useState("ft");
-  const [result, setResult] = useState<number | null>(null);
-  const [error, setError] = useState("");
-  const unitOptions = getUnitOptions(category);
-
-  function calculate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const numericValue = Number(value);
-    if (!Number.isFinite(numericValue)) {
-      setError("Enter a valid number to convert.");
-      setResult(null);
-      return;
-    }
-
-    setError("");
-    setResult(convertUnit(numericValue, category, fromUnit, toUnit));
-  }
-
-  function changeCategory(nextCategory: UnitCategory) {
-    const options = getUnitOptions(nextCategory);
-    setCategory(nextCategory);
-    setFromUnit(options[0].value);
-    setToUnit(options[1]?.value ?? options[0].value);
-    setResult(null);
-    setError("");
-  }
-
+  const [inputs, setInputs] = usePersistedInputs(
+    "unit-converter",
+    initialInputs,
+    isUnitInputs,
+  );
+  const unitOptions = getUnitOptions(inputs.category);
+  const numericValue = Number(inputs.value);
+  const hasValue = inputs.value.trim() !== "";
+  const validationError =
+    hasValue && !Number.isFinite(numericValue)
+      ? "Enter a valid number to convert."
+      : "";
+  const result =
+    hasValue && !validationError
+      ? convertUnit(
+          numericValue,
+          inputs.category,
+          inputs.fromUnit,
+          inputs.toUnit,
+        )
+      : null;
   const fromLabel =
-    unitOptions.find((option) => option.value === fromUnit)?.label ?? fromUnit;
+    unitOptions.find((option) => option.value === inputs.fromUnit)?.label ??
+    inputs.fromUnit;
   const toLabel =
-    unitOptions.find((option) => option.value === toUnit)?.label ?? toUnit;
+    unitOptions.find((option) => option.value === inputs.toUnit)?.label ??
+    inputs.toUnit;
+
+  function reset() {
+    setInputs(initialInputs);
+  }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <CalculatorPanel>
-        <form className="space-y-5" onSubmit={calculate}>
+        <div className="space-y-5">
           <CalculatorSelect
             id="unit-category"
             label="Category"
-            onChange={changeCategory}
+            onChange={(category) => {
+              const options = getUnitOptions(category);
+              setInputs((current) => ({
+                ...current,
+                category,
+                fromUnit: options[0].value,
+                toUnit: options[1]?.value ?? options[0].value,
+              }));
+            }}
             options={unitCategories}
-            value={category}
+            value={inputs.category}
           />
           <CalculatorInput
+            error={validationError}
             id="unit-value"
             label="Value"
-            onChange={(nextValue) => {
-              setValue(nextValue);
-              setResult(null);
-            }}
+            onChange={(value) =>
+              setInputs((current) => ({ ...current, value }))
+            }
             placeholder="Enter a value"
             step="any"
-            value={value}
+            value={inputs.value}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorSelect
               id="unit-from"
               label="From"
-              onChange={(nextUnit) => {
-                setFromUnit(nextUnit);
-                setResult(null);
-              }}
+              onChange={(fromUnit) =>
+                setInputs((current) => ({ ...current, fromUnit }))
+              }
               options={unitOptions}
-              value={fromUnit}
+              value={inputs.fromUnit}
             />
             <CalculatorSelect
               id="unit-to"
               label="To"
-              onChange={(nextUnit) => {
-                setToUnit(nextUnit);
-                setResult(null);
-              }}
+              onChange={(toUnit) =>
+                setInputs((current) => ({ ...current, toUnit }))
+              }
               options={unitOptions}
-              value={toUnit}
+              value={inputs.toUnit}
             />
           </div>
-          {error ? (
-            <p aria-live="polite" className="text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit">Convert</Button>
-        </form>
+        </div>
       </CalculatorPanel>
 
       <ResultCard
-        description={
-          result === null
-            ? "Choose units and enter a value to convert."
-            : `${value} ${fromLabel} equals`
+        copyText={
+          result !== null
+            ? `${inputs.value} ${fromLabel} = ${formatCalculatorNumber(result)} ${toLabel}`
+            : undefined
         }
+        description="Converted value in the selected unit."
+        emptyState="Choose units and enter a value to see the conversion."
+        onReset={reset}
         title="Conversion result"
       >
         {result !== null ? (
-          <p className="text-3xl font-semibold tracking-tight text-indigo-700">
+          <p className="text-result font-bold tracking-tight text-accent-link">
             {formatCalculatorNumber(result)}{" "}
             <span className="text-lg font-medium">{toLabel}</span>
           </p>

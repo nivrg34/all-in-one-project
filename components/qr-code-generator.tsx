@@ -5,14 +5,25 @@ import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/tool-controls";
 import { CalculatorPanel } from "@/components/calculator-fields";
 import { ResultCard } from "@/components/result-card";
+import { usePersistedInputs } from "@/hooks/use-persisted-inputs";
 
 const MAX_QR_BYTES = 1400;
 
+function isQrText(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 2048;
+}
+
 export function QrCodeGenerator() {
-  const [text, setText] = useState("");
+  const [text, setText] = usePersistedInputs("qr-code-generator", "", isQrText);
   const [generatedValue, setGeneratedValue] = useState("");
   const [error, setError] = useState("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  function reset() {
+    setText("");
+    setGeneratedValue("");
+    setError("");
+  }
 
   function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,7 +64,7 @@ export function QrCodeGenerator() {
           >
             Text or link
             <textarea
-              className="mt-2 block min-h-36 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="mt-2 block min-h-36 w-full resize-y rounded-lg border border-slate-300 bg-panel px-3 py-2.5 text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
               id="qr-content"
               maxLength={2048}
               onChange={(event) => {
@@ -75,11 +86,15 @@ export function QrCodeGenerator() {
       </CalculatorPanel>
 
       <ResultCard
+        copyText={generatedValue || undefined}
         description={
           generatedValue
             ? "Scan this code to open the encoded text or link."
             : "Your QR code will appear here after you generate it."
         }
+        emptyState="Enter text or a link and generate a QR code. Your content stays in your browser."
+        onReset={reset}
+        resetLabel="Clear"
         title="QR code"
       >
         {generatedValue ? (
@@ -100,11 +115,7 @@ export function QrCodeGenerator() {
               Download PNG
             </Button>
           </div>
-        ) : (
-          <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
-            Content is encoded in your browser and is not sent to a server.
-          </p>
-        )}
+        ) : null}
       </ResultCard>
     </div>
   );

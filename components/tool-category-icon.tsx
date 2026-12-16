@@ -20,7 +20,7 @@ export function ToolCategoryIcon({
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center rounded-2xl ${categoryColors[category] ?? "bg-indigo-100 text-indigo-800"} ${className}`}
+      className={`theme-category-icon inline-flex shrink-0 items-center justify-center rounded-2xl ${categoryColors[category] ?? "bg-indigo-100 text-indigo-800"} ${className}`}
     >
       <svg
         className="h-6 w-6"

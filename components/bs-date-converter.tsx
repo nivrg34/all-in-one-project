@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useSyncExternalStore } from "react";
 import {
   BS_AD_RANGE,
-  bsToAd,
   adToBs,
+  bsToAd,
   daysInBsMonth,
   type BSDate,
 } from "@/lib/bs-date-converter";
@@ -13,233 +13,331 @@ import {
   CalculatorPanel,
   CalculatorSelect,
 } from "@/components/calculator-fields";
-import { Button } from "@/components/tool-controls";
-import { ResultCard } from "@/components/result-card";
+import {
+  isDateInputValue,
+  usePersistedInputs,
+} from "@/hooks/use-persisted-inputs";
 
-type Direction = "bs-to-ad" | "ad-to-bs";
-type Result = {
-  date: string;
-  label: string;
+type Direction = "bs" | "ad";
+type BSConverterInputs = {
+  direction: Direction;
+  selectedDate: string | null;
 };
 
-const yearOptions = Array.from(
+const initialInputs: BSConverterInputs = {
+  direction: "bs",
+  selectedDate: null,
+};
+
+function isBSConverterInputs(value: unknown): value is BSConverterInputs {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("direction" in value) ||
+    (value.direction !== "bs" && value.direction !== "ad") ||
+    !("selectedDate" in value)
+  ) {
+    return false;
+  }
+
+  return (
+    value.selectedDate === null ||
+    (isDateInputValue(value.selectedDate) &&
+      value.selectedDate >= BS_AD_RANGE.adStart &&
+      value.selectedDate <= BS_AD_RANGE.adEnd)
+  );
+}
+
+const bsYearOptions = Array.from(
   { length: BS_END_YEAR - BS_START_YEAR + 1 },
   (_, index) => {
     const year = String(BS_START_YEAR + index);
     return { value: year, label: year };
   },
 );
-const monthOptions = BS_MONTHS.map((name, index) => ({
+const bsMonthOptions = BS_MONTHS.map((name, index) => ({
   value: String(index + 1),
-  label: `${String(index + 1).padStart(2, "0")} - ${name}`,
+  label: name,
 }));
+const adMonthNames = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const adStartYear = Number(BS_AD_RANGE.adStart.slice(0, 4));
+const adEndYear = Number(BS_AD_RANGE.adEnd.slice(0, 4));
+const adYearOptions = Array.from(
+  { length: adEndYear - adStartYear + 1 },
+  (_, index) => {
+    const year = String(adStartYear + index);
+    return { value: year, label: year };
+  },
+);
+
+function daysInAdMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function dateOnly(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function formatAdDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+    year: "numeric",
+  });
+}
+
+function formatWeekday(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "long",
+    timeZone: "UTC",
+  });
+}
+
+function getTodayDate(): string {
+  const today = new Date();
+  return dateOnly(
+    today.getFullYear(),
+    today.getMonth() + 1,
+    today.getDate(),
+  );
+}
+
+function subscribeToToday(onStoreChange: () => void) {
+  window.addEventListener("focus", onStoreChange);
+  document.addEventListener("visibilitychange", onStoreChange);
+  return () => {
+    window.removeEventListener("focus", onStoreChange);
+    document.removeEventListener("visibilitychange", onStoreChange);
+  };
+}
+
+function getServerTodaySnapshot(): string {
+  return BS_AD_RANGE.adStart;
+}
 
 export function BsDateConverter() {
-  const [direction, setDirection] = useState<Direction>("bs-to-ad");
-  const [bsYear, setBsYear] = useState(String(BS_START_YEAR));
-  const [bsMonth, setBsMonth] = useState("1");
-  const [bsDay, setBsDay] = useState("1");
-  const [adDate, setAdDate] = useState("");
-  const [result, setResult] = useState<Result | null>(null);
-  const [error, setError] = useState("");
-  const monthLength = daysInBsMonth(Number(bsYear), Number(bsMonth));
-  const dayOptions = Array.from({ length: monthLength }, (_, index) => {
+  const [inputs, setInputs] = usePersistedInputs(
+    "bs-ad-converter",
+    initialInputs,
+    isBSConverterInputs,
+  );
+  const { direction, selectedDate } = inputs;
+  const today = useSyncExternalStore(
+    subscribeToToday,
+    getTodayDate,
+    getServerTodaySnapshot,
+  );
+  const todayIsSupported =
+    today >= BS_AD_RANGE.adStart && today <= BS_AD_RANGE.adEnd;
+  const adDate =
+    selectedDate ?? (todayIsSupported ? today : BS_AD_RANGE.adEnd);
+  const error =
+    selectedDate === null && !todayIsSupported
+      ? `Today's date is outside the supported range. Showing the latest supported date, ${BS_AD_RANGE.adEnd}.`
+      : "";
+
+  const bsDate = adToBs(adDate);
+  const bsMonthLength = daysInBsMonth(bsDate.year, bsDate.month);
+  const bsDays = Array.from({ length: bsMonthLength }, (_, index) => {
     const day = String(index + 1);
     return { value: day, label: day };
   });
+  const adYear = Number(adDate.slice(0, 4));
+  const adMonth = Number(adDate.slice(5, 7));
+  const adDay = Number(adDate.slice(8, 10));
+  const adDays = Array.from(
+    { length: daysInAdMonth(adYear, adMonth) },
+    (_, index) => index + 1,
+  )
+    .filter((day) => {
+      const candidate = dateOnly(adYear, adMonth, day);
+      return candidate >= BS_AD_RANGE.adStart && candidate <= BS_AD_RANGE.adEnd;
+    })
+    .map((day) => ({ value: String(day), label: String(day) }));
+  const weekday = formatWeekday(adDate);
+  const bsLabel = `${BS_MONTHS[bsDate.month - 1]} ${bsDate.day}, ${bsDate.year}`;
+  const adLabel = formatAdDate(adDate);
 
-  function changeYear(value: string) {
-    const year = Number(value);
-    const dayLimit = daysInBsMonth(year, Number(bsMonth));
-    setBsYear(value);
-    if (Number(bsDay) > dayLimit) setBsDay(String(dayLimit));
-    setResult(null);
-    setError("");
+  function updateAdDate(year: number, month: number, day: number) {
+    const normalizedDay = Math.min(day, daysInAdMonth(year, month));
+    let nextDate = dateOnly(year, month, normalizedDay);
+    if (nextDate < BS_AD_RANGE.adStart) nextDate = BS_AD_RANGE.adStart;
+    if (nextDate > BS_AD_RANGE.adEnd) nextDate = BS_AD_RANGE.adEnd;
+    setInputs((current) => ({ ...current, selectedDate: nextDate }));
   }
 
-  function changeMonth(value: string) {
-    const month = Number(value);
-    const dayLimit = daysInBsMonth(Number(bsYear), month);
-    setBsMonth(value);
-    if (Number(bsDay) > dayLimit) setBsDay(String(dayLimit));
-    setResult(null);
-    setError("");
-  }
-
-  function convert(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-
-    try {
-      if (direction === "bs-to-ad") {
-        const bsDate: BSDate = {
-          year: Number(bsYear),
-          month: Number(bsMonth),
-          day: Number(bsDay),
-        };
-        const bsDateLabel = `${bsYear}-${bsMonth.padStart(2, "0")}-${bsDay.padStart(2, "0")}`;
-        setResult({
-          date: bsToAd(bsDate),
-          label: `Gregorian equivalent of BS ${bsDateLabel}`,
-        });
-      } else {
-        if (!adDate) {
-          setError("Choose a Gregorian date to convert.");
-          setResult(null);
-          return;
-        }
-        const bs = adToBs(adDate);
-        setResult({
-          date: `${bs.year}-${String(bs.month).padStart(2, "0")}-${String(bs.day).padStart(2, "0")}`,
-          label: `Bikram Sambat equivalent of AD ${adDate}`,
-        });
-      }
-    } catch (caught) {
-      if (!(caught instanceof RangeError)) throw caught;
-      setError(caught.message);
-      setResult(null);
-    }
+  function updateBsDate(nextDate: BSDate) {
+    const day = Math.min(
+      nextDate.day,
+      daysInBsMonth(nextDate.year, nextDate.month),
+    );
+    setInputs((current) => ({
+      ...current,
+      selectedDate: bsToAd({ ...nextDate, day }),
+    }));
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-      <CalculatorPanel>
-        <form className="space-y-5" onSubmit={convert}>
-          <fieldset>
-            <legend className="text-sm font-medium text-slate-700">
-              Conversion direction
-            </legend>
-            <div className="mt-2 grid grid-cols-2 gap-2 rounded-2xl bg-panel-soft p-1.5">
-              {(
-                [
-                  ["bs-to-ad", "BS to AD"],
-                  ["ad-to-bs", "AD to BS"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  aria-pressed={direction === value}
-                  className={`rounded-xl px-3 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
-                    direction === value
-                      ? "bg-panel text-accent-link shadow-sm"
-                      : "text-ink-muted hover:bg-panel/70 hover:text-ink"
-                  }`}
-                  key={value}
-                  onClick={() => {
-                    setDirection(value);
-                    setError("");
-                    setResult(null);
-                  }}
-                  type="button"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          {direction === "bs-to-ad" ? (
-            <div className="grid gap-4 sm:grid-cols-3">
-              <CalculatorSelect
-                id="bs-year"
-                label="BS year"
-                onChange={changeYear}
-                options={yearOptions}
-                value={bsYear}
-              />
-              <CalculatorSelect
-                id="bs-month"
-                label="BS month"
-                onChange={changeMonth}
-                options={monthOptions}
-                value={bsMonth}
-              />
-              <CalculatorSelect
-                id="bs-day"
-                label="BS day"
-                onChange={(value) => {
-                  setBsDay(value);
-                  setResult(null);
-                  setError("");
-                }}
-                options={dayOptions}
-                value={bsDay}
-              />
-            </div>
-          ) : (
-            <label
-              className="block text-sm font-medium text-slate-700"
-              htmlFor="ad-date"
-            >
-              Gregorian date
-              <input
-                className="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                aria-describedby="ad-date-hint"
-                id="ad-date"
-                onChange={(event) => {
-                  setAdDate(event.currentTarget.value);
-                  setResult(null);
-                  setError("");
-                }}
-                max={BS_AD_RANGE.adEnd}
-                min={BS_AD_RANGE.adStart}
-                type="date"
-                value={adDate}
-              />
-              <span
-                className="mt-1 block text-xs font-normal text-slate-500"
-                id="ad-date-hint"
+    <CalculatorPanel>
+      <div className="space-y-5">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-sm font-semibold text-ink-muted">Date</h2>
+          <div
+            aria-label="Date system"
+            className="inline-flex rounded-xl border border-line bg-panel p-1"
+            role="group"
+          >
+            {(["bs", "ad"] as const).map((value) => (
+              <button
+                aria-label={`Use ${value.toUpperCase()} as the date system`}
+                aria-pressed={direction === value}
+                className={`min-h-touch min-w-12 rounded-lg px-3 py-1.5 text-sm font-bold transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                  direction === value
+                    ? "date-converter-toggle-active"
+                    : "text-ink-muted hover:bg-panel-soft hover:text-ink"
+                }`}
+                key={value}
+                onClick={() =>
+                  setInputs((current) => ({ ...current, direction: value }))
+                }
+                type="button"
               >
-                Supported dates: {BS_AD_RANGE.adStart} to {BS_AD_RANGE.adEnd}
-              </span>
-            </label>
-          )}
-          {error ? (
-            <p aria-live="polite" className="text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit">Convert date</Button>
-        </form>
-      </CalculatorPanel>
+                {value.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
 
-      <ResultCard
-        description={
-          result
-            ? result.label
-            : direction === "bs-to-ad"
-              ? "Choose a BS date to see its Gregorian equivalent."
-              : "Choose a Gregorian date to see its Bikram Sambat equivalent."
-        }
-        title={
-          direction === "bs-to-ad"
-            ? "Gregorian date (AD)"
-            : "Bikram Sambat date (BS)"
-        }
-      >
-        {result ? (
-          <p className="font-mono text-3xl font-semibold tracking-tight text-indigo-700">
-            {result.date}
-          </p>
+        {direction === "bs" ? (
+          <div
+            className="date-converter-inputs grid gap-3 sm:grid-cols-3"
+            key={direction}
+          >
+            <CalculatorSelect
+              id="bs-year"
+              label="Year"
+              onChange={(value) =>
+                updateBsDate({ ...bsDate, year: Number(value) })
+              }
+              options={bsYearOptions}
+              value={String(bsDate.year)}
+            />
+            <CalculatorSelect
+              id="bs-month"
+              label="Month"
+              onChange={(value) =>
+                updateBsDate({ ...bsDate, month: Number(value) })
+              }
+              options={bsMonthOptions}
+              value={String(bsDate.month)}
+            />
+            <CalculatorSelect
+              id="bs-day"
+              label="Day"
+              onChange={(value) =>
+                updateBsDate({ ...bsDate, day: Number(value) })
+              }
+              options={bsDays}
+              value={String(bsDate.day)}
+            />
+          </div>
         ) : (
-          <div className="space-y-2 rounded-2xl bg-panel-soft p-4 text-sm leading-6 text-ink-muted">
-            <p>
-              <span className="font-semibold text-ink">
-                Supported {direction === "bs-to-ad" ? "BS" : "AD"} dates:{" "}
-              </span>
-              {direction === "bs-to-ad"
-                ? `${BS_AD_RANGE.bsStart} to ${BS_AD_RANGE.bsEnd}`
-                : `${BS_AD_RANGE.adStart} to ${BS_AD_RANGE.adEnd}`}
-            </p>
-            <p>
-              <span className="font-semibold text-ink">
-                Equivalent {direction === "bs-to-ad" ? "AD" : "BS"} range:{" "}
-              </span>
-              {direction === "bs-to-ad"
-                ? `${BS_AD_RANGE.adStart} to ${BS_AD_RANGE.adEnd}`
-                : `${BS_AD_RANGE.bsStart} to ${BS_AD_RANGE.bsEnd}`}
-            </p>
+          <div
+            className="date-converter-inputs grid gap-3 sm:grid-cols-3"
+            key={direction}
+          >
+            <CalculatorSelect
+              id="ad-year"
+              label="Year"
+              onChange={(value) =>
+                updateAdDate(Number(value), adMonth, adDay)
+              }
+              options={adYearOptions}
+              value={String(adYear)}
+            />
+            <CalculatorSelect
+              id="ad-month"
+              label="Month"
+              onChange={(value) =>
+                updateAdDate(adYear, Number(value), adDay)
+              }
+              options={adMonthNames
+                .map((name, index) => ({
+                  value: String(index + 1),
+                  label: name,
+                }))
+                .filter(({ value }) => {
+                  const month = Number(value);
+                  const monthStart = dateOnly(adYear, month, 1);
+                  const monthEnd = dateOnly(
+                    adYear,
+                    month,
+                    daysInAdMonth(adYear, month),
+                  );
+                  return (
+                    monthEnd >= BS_AD_RANGE.adStart &&
+                    monthStart <= BS_AD_RANGE.adEnd
+                  );
+                })}
+              value={String(adMonth)}
+            />
+            <CalculatorSelect
+              id="ad-day"
+              label="Day"
+              onChange={(value) =>
+                updateAdDate(adYear, adMonth, Number(value))
+              }
+              options={adDays}
+              value={String(adDay)}
+            />
           </div>
         )}
-      </ResultCard>
-    </div>
+
+        {error ? (
+          <p aria-live="polite" className="text-sm text-red-700" role="status">
+            {error}
+          </p>
+        ) : null}
+
+        <div
+          aria-live="polite"
+          className="grid gap-3 sm:grid-cols-2"
+          role="status"
+        >
+          <div className="date-converter-result rounded-2xl border p-4 sm:p-5">
+            <p className="text-xs font-semibold text-ink-muted">
+              Bikram Sambat
+            </p>
+            <p className="mt-1 text-2xl font-bold leading-tight tracking-tight date-converter-result-text sm:text-[1.75rem]">
+              {bsLabel}
+            </p>
+            <p className="mt-0.5 text-sm text-ink-muted">{weekday}</p>
+          </div>
+          <div className="date-converter-result rounded-2xl border p-4 sm:p-5">
+            <p className="text-xs font-semibold text-ink-muted">
+              Gregorian (AD)
+            </p>
+            <p className="mt-1 text-2xl font-bold leading-tight tracking-tight date-converter-result-text sm:text-[1.75rem]">
+              {adLabel}
+            </p>
+            <p className="mt-0.5 text-sm text-ink-muted">{weekday}</p>
+          </div>
+        </div>
+      </div>
+    </CalculatorPanel>
   );
 }

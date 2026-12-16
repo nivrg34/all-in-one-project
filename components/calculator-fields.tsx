@@ -9,6 +9,8 @@ type CalculatorInputProps = {
   min?: number | string;
   step?: number | string;
   placeholder?: string;
+  error?: string;
+  invalid?: boolean;
 };
 
 export function CalculatorInput({
@@ -20,12 +22,16 @@ export function CalculatorInput({
   min,
   step,
   placeholder,
+  error,
+  invalid = false,
 }: CalculatorInputProps) {
   return (
-    <label className="block text-sm font-medium text-slate-700" htmlFor={id}>
+    <label className="ui-field-label" htmlFor={id}>
       {label}
       <input
-        className="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+        aria-describedby={error ? `${id}-error` : undefined}
+        aria-invalid={error || invalid ? true : undefined}
+        className="ui-input"
         id={id}
         min={min}
         onChange={(event) => onChange(event.currentTarget.value)}
@@ -35,6 +41,15 @@ export function CalculatorInput({
         type={type}
         value={value}
       />
+      {error ? (
+        <span
+          className="mt-1 block text-sm font-normal text-red-700"
+          id={`${id}-error`}
+          role="alert"
+        >
+          {error}
+        </span>
+      ) : null}
     </label>
   );
 }
@@ -60,10 +75,10 @@ export function CalculatorSelect<Value extends string>({
   onChange,
 }: CalculatorSelectProps<Value>) {
   return (
-    <label className="block text-sm font-medium text-slate-700" htmlFor={id}>
+    <label className="ui-field-label" htmlFor={id}>
       {label}
       <select
-        className="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+        className="ui-select"
         id={id}
         onChange={(event) => {
           const option = options.find(
@@ -84,11 +99,7 @@ export function CalculatorSelect<Value extends string>({
 }
 
 export function CalculatorPanel({ children }: { children: ReactNode }) {
-  return (
-    <div         className="rounded-3xl border border-line bg-panel p-5 shadow-[0_8px_28px_rgba(32,54,39,0.045)] sm:p-7">
-      {children}
-    </div>
-  );
+  return <div className="ui-card">{children}</div>;
 }
 
 export function formatCalculatorNumber(value: number): string {

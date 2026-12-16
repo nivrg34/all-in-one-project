@@ -24,9 +24,9 @@ export default function BsAdConverterPage() {
         },
       ]}
       howTo={[
-        "Choose BS to AD or AD to BS.",
-        "Select a date within the supported calendar range.",
-        "Select Convert date to see the equivalent date.",
+        "Choose BS or AD as the date system.",
+        "Select a year, month, and day within the supported range.",
+        "See the matching date in both calendars update automatically.",
       ]}
       title={tool.name}
       toolArea={<BsDateConverter />}

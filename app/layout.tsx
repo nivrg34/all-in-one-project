@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { ViewTransition } from "react";
+import Script from "next/script";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { siteUrl } from "@/lib/site-url";
@@ -24,11 +26,22 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="flex min-h-full flex-col bg-canvas text-ink">
+        <a
+          className="skip-link fixed left-3 top-3 z-[100] -translate-y-20 rounded-control bg-accent px-4 py-3 font-semibold text-white shadow-lg focus-visible:translate-y-0"
+          href="#main-content"
+        >
+          Skip to main content
+        </a>
         <Header />
-        <main className="flex-1">{children}</main>
+        <main className="flex-1" id="main-content" tabIndex={-1}>
+          <ViewTransition default="fade" enter="page-enter" exit="page-exit">
+            {children}
+          </ViewTransition>
+        </main>
         <Footer />
+        <Script src="/theme-init.js" strategy="beforeInteractive" />
       </body>
     </html>
   );

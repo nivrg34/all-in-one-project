@@ -1,12 +1,31 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
 import { calculateDateDifference } from "@/lib/date-difference";
 import { CalculatorInput, CalculatorPanel } from "@/components/calculator-fields";
-import { Button } from "@/components/tool-controls";
 import { ResultCard } from "@/components/result-card";
+import {
+  isDateInputValue,
+  usePersistedInputs,
+} from "@/hooks/use-persisted-inputs";
 
 type DateDifferenceResult = ReturnType<typeof calculateDateDifference>;
+type DateDifferenceInputs = { firstDate: string; secondDate: string };
+
+const initialInputs: DateDifferenceInputs = {
+  firstDate: "",
+  secondDate: "",
+};
+
+function isDateDifferenceInputs(value: unknown): value is DateDifferenceInputs {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "firstDate" in value &&
+    isDateInputValue(value.firstDate) &&
+    "secondDate" in value &&
+    isDateInputValue(value.secondDate)
+  );
+}
 
 function formatCalendarDifference(result: DateDifferenceResult): string {
   const parts: string[] = [];
@@ -17,65 +36,61 @@ function formatCalendarDifference(result: DateDifferenceResult): string {
 }
 
 export function DateDifferenceCalculator() {
-  const [firstDate, setFirstDate] = useState("");
-  const [secondDate, setSecondDate] = useState("");
-  const [result, setResult] = useState<DateDifferenceResult | null>(null);
-  const [error, setError] = useState("");
+  const [inputs, setInputs] = usePersistedInputs(
+    "date-difference",
+    initialInputs,
+    isDateDifferenceInputs,
+  );
+  const result =
+    inputs.firstDate && inputs.secondDate
+      ? calculateDateDifference(inputs.firstDate, inputs.secondDate)
+      : null;
 
-  function calculate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!firstDate || !secondDate) {
-      setError("Choose both dates to calculate their difference.");
-      setResult(null);
-      return;
-    }
-
-    setError("");
-    setResult(calculateDateDifference(firstDate, secondDate));
+  function reset() {
+    setInputs(initialInputs);
   }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <CalculatorPanel>
-        <form className="space-y-5" onSubmit={calculate}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <CalculatorInput
-              id="date-difference-first"
-              label="First date"
-              onChange={setFirstDate}
-              type="date"
-              value={firstDate}
-            />
-            <CalculatorInput
-              id="date-difference-second"
-              label="Second date"
-              onChange={setSecondDate}
-              type="date"
-              value={secondDate}
-            />
-          </div>
-          {error ? (
-            <p aria-live="polite" className="text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit">Calculate difference</Button>
-        </form>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <CalculatorInput
+            id="date-difference-first"
+            label="First date"
+            onChange={(firstDate) =>
+              setInputs((current) => ({ ...current, firstDate }))
+            }
+            type="date"
+            value={inputs.firstDate}
+          />
+          <CalculatorInput
+            id="date-difference-second"
+            label="Second date"
+            onChange={(secondDate) =>
+              setInputs((current) => ({ ...current, secondDate }))
+            }
+            type="date"
+            value={inputs.secondDate}
+          />
+        </div>
       </CalculatorPanel>
 
       <ResultCard
-        description={
+        copyText={
           result
-            ? "The dates are compared as calendar dates, without time zones or times of day."
-            : "Choose any two dates to see their calendar and total-day difference."
+            ? `Calendar difference: ${formatCalendarDifference(result)}\nTotal days: ${result.totalDays.toLocaleString()}`
+            : undefined
         }
+        description="Calendar difference and total days between the selected dates."
+        emptyState="Choose any two dates to see their calendar and total-day difference."
+        onReset={reset}
         title="Date difference"
       >
         {result ? (
           <dl className="space-y-3">
             <div>
               <dt className="text-sm text-slate-600">Calendar difference</dt>
-              <dd className="mt-1 text-xl font-semibold text-indigo-700">
+              <dd className="mt-1 text-result font-bold text-accent-link">
                 {formatCalendarDifference(result)}
               </dd>
             </div>

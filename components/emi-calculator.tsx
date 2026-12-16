@@ -1,102 +1,139 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { calculateEmi, type EmiResult } from "@/lib/emi";
 import {
   CalculatorInput,
   CalculatorPanel,
   formatAmount,
 } from "@/components/calculator-fields";
-import { Button } from "@/components/tool-controls";
 import { ResultCard } from "@/components/result-card";
+import { usePersistedInputs } from "@/hooks/use-persisted-inputs";
+import { calculateEmi, type EmiResult } from "@/lib/emi";
+
+type EmiInputs = {
+  amount: string;
+  annualRate: string;
+  tenureYears: string;
+};
+
+const initialInputs: EmiInputs = {
+  amount: "",
+  annualRate: "",
+  tenureYears: "",
+};
+
+function isEmiInputs(value: unknown): value is EmiInputs {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "amount" in value &&
+    typeof value.amount === "string" &&
+    "annualRate" in value &&
+    typeof value.annualRate === "string" &&
+    "tenureYears" in value &&
+    typeof value.tenureYears === "string"
+  );
+}
 
 export function EmiCalculator() {
-  const [amount, setAmount] = useState("");
-  const [annualRate, setAnnualRate] = useState("");
-  const [tenureYears, setTenureYears] = useState("");
-  const [result, setResult] = useState<EmiResult | null>(null);
-  const [error, setError] = useState("");
+  const [inputs, setInputs] = usePersistedInputs(
+    "emi-calculator",
+    initialInputs,
+    isEmiInputs,
+  );
+  const allValuesEntered = Object.values(inputs).every(
+    (value) => value.trim() !== "",
+  );
+  const principal = Number(inputs.amount);
+  const rate = Number(inputs.annualRate);
+  const years = Number(inputs.tenureYears);
+  const amountError =
+    allValuesEntered && (!Number.isFinite(principal) || principal <= 0)
+      ? "Loan amount must be a number above zero."
+      : "";
+  const rateError =
+    allValuesEntered && (!Number.isFinite(rate) || rate < 0)
+      ? "Annual interest rate must be zero or more."
+      : "";
+  const tenureError =
+    allValuesEntered && (!Number.isInteger(years) || years <= 0)
+      ? "Loan tenure must be a whole number of years above zero."
+      : "";
+  const validationError = amountError || rateError || tenureError;
+  let result: EmiResult | null = null;
 
-  function calculate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const principal = Number(amount);
-    const rate = Number(annualRate);
-    const years = Number(tenureYears);
-    if (
-      !Number.isFinite(principal) ||
-      !Number.isFinite(rate) ||
-      !Number.isFinite(years) ||
-      principal <= 0 ||
-      rate < 0 ||
-      years <= 0 ||
-      !Number.isInteger(years)
-    ) {
-      setError(
-        "Enter a loan amount above zero, a non-negative annual rate, and a whole number of years.",
-      );
-      setResult(null);
-      return;
-    }
-
-    setError("");
-    setResult(calculateEmi(principal, rate, years * 12));
+  if (allValuesEntered && !validationError) {
+    result = calculateEmi(principal, rate, years * 12);
   }
+
+  function reset() {
+    setInputs(initialInputs);
+  }
+
+  const copyText = result
+    ? [
+        `Monthly payment: ${formatAmount(result.monthlyPayment)}`,
+        `Total repayment: ${formatAmount(result.totalPayment)}`,
+        `Total interest: ${formatAmount(result.totalInterest)}`,
+      ].join("\n")
+    : undefined;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <CalculatorPanel>
-        <form className="space-y-5" onSubmit={calculate}>
+        <div className="space-y-5">
           <CalculatorInput
+            error={amountError}
             id="emi-amount"
             label="Loan amount"
             min="0.01"
-            onChange={setAmount}
+            onChange={(amount) =>
+              setInputs((current) => ({ ...current, amount }))
+            }
             placeholder="e.g. 250000"
             step="any"
-            value={amount}
+            value={inputs.amount}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorInput
+              error={rateError}
               id="emi-interest"
               label="Annual interest rate (%)"
               min="0"
-              onChange={setAnnualRate}
+              onChange={(annualRate) =>
+                setInputs((current) => ({ ...current, annualRate }))
+              }
               placeholder="e.g. 8.5"
               step="any"
-              value={annualRate}
+              value={inputs.annualRate}
             />
             <CalculatorInput
+              error={tenureError}
               id="emi-tenure"
               label="Loan tenure (years)"
               min="1"
-              onChange={setTenureYears}
+              onChange={(tenureYears) =>
+                setInputs((current) => ({ ...current, tenureYears }))
+              }
               placeholder="e.g. 15"
               step="1"
-              value={tenureYears}
+              value={inputs.tenureYears}
             />
           </div>
-          {error ? (
-            <p aria-live="polite" className="text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit">Calculate EMI</Button>
-        </form>
+        </div>
       </CalculatorPanel>
 
       <ResultCard
-        description={
-          result
-            ? "Estimated repayment, using the same currency as your loan amount."
-            : "Enter loan details to estimate the monthly payment and total interest."
-        }
+        copyText={copyText}
+        description="Estimated repayment, using the same currency as your loan amount."
+        emptyState="Enter a loan amount, annual rate, and tenure to see your monthly repayment."
+        onReset={reset}
         title="Repayment estimate"
       >
         {result ? (
           <dl className="divide-y divide-slate-100">
             <div className="flex items-center justify-between gap-4 py-3">
               <dt className="text-sm text-slate-600">Monthly payment</dt>
-              <dd className="text-lg font-semibold text-indigo-700">
+              <dd className="text-result font-bold text-accent-link">
                 {formatAmount(result.monthlyPayment)}
               </dd>
             </div>

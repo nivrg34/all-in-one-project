@@ -1,12 +1,28 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
 import { calculateAge } from "@/lib/age";
 import { CalculatorInput, CalculatorPanel } from "@/components/calculator-fields";
-import { Button } from "@/components/tool-controls";
 import { ResultCard } from "@/components/result-card";
+import {
+  isDateInputValue,
+  usePersistedInputs,
+} from "@/hooks/use-persisted-inputs";
 
 type AgeResult = ReturnType<typeof calculateAge>;
+type AgeInputs = { birthDate: string; asOfDate: string };
+
+const initialInputs: AgeInputs = { birthDate: "", asOfDate: "" };
+
+function isAgeInputs(value: unknown): value is AgeInputs {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "birthDate" in value &&
+    isDateInputValue(value.birthDate) &&
+    "asOfDate" in value &&
+    isDateInputValue(value.asOfDate)
+  );
+}
 
 function formatAge({ years, months, days }: AgeResult): string {
   return [
@@ -17,63 +33,67 @@ function formatAge({ years, months, days }: AgeResult): string {
 }
 
 export function AgeCalculator() {
-  const [birthDate, setBirthDate] = useState("");
-  const [asOfDate, setAsOfDate] = useState("");
-  const [result, setResult] = useState<AgeResult | null>(null);
-  const [error, setError] = useState("");
+  const [inputs, setInputs] = usePersistedInputs(
+    "age-calculator",
+    initialInputs,
+    isAgeInputs,
+  );
+  const dateError =
+    inputs.birthDate &&
+    inputs.asOfDate &&
+    inputs.birthDate > inputs.asOfDate
+      ? "Calculation date must be on or after the date of birth."
+      : "";
+  const result =
+    inputs.birthDate && inputs.asOfDate && !dateError
+      ? calculateAge(inputs.birthDate, inputs.asOfDate)
+      : null;
 
-  function calculate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!birthDate || !asOfDate) {
-      setError("Choose both dates to calculate an age.");
-      setResult(null);
-      return;
-    }
-    if (birthDate > asOfDate) {
-      setError("Birth date must be on or before the calculation date.");
-      setResult(null);
-      return;
-    }
-
-    setError("");
-    setResult(calculateAge(birthDate, asOfDate));
+  function reset() {
+    setInputs(initialInputs);
   }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <CalculatorPanel>
-        <form className="space-y-5" onSubmit={calculate}>
+        <div className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorInput
               id="age-birth-date"
               label="Date of birth"
-              onChange={setBirthDate}
+              onChange={(birthDate) =>
+                setInputs((current) => ({ ...current, birthDate }))
+              }
               type="date"
-              value={birthDate}
+              value={inputs.birthDate}
             />
             <CalculatorInput
+              error={dateError}
               id="age-as-of-date"
               label="Calculate age on"
-              onChange={setAsOfDate}
+              onChange={(asOfDate) =>
+                setInputs((current) => ({ ...current, asOfDate }))
+              }
               type="date"
-              value={asOfDate}
+              value={inputs.asOfDate}
             />
           </div>
-          {error ? (
-            <p aria-live="polite" className="text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit">Calculate age</Button>
-        </form>
+        </div>
       </CalculatorPanel>
 
       <ResultCard
-        description="Enter a birth date and a calculation date to see an exact calendar age."
+        copyText={
+          result
+            ? `Age on ${inputs.asOfDate}: ${formatAge(result)}`
+            : undefined
+        }
+        description="Exact calendar age on the selected date."
+        emptyState="Choose a birth date and calculation date to see an exact calendar age."
+        onReset={reset}
         title={result ? "Age on selected date" : "Your result"}
       >
         {result ? (
-          <p className="text-2xl font-semibold tracking-tight text-indigo-700">
+          <p className="text-result font-bold tracking-tight text-accent-link">
             {formatAge(result)}
           </p>
         ) : null}

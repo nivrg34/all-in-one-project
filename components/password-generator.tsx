@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/tool-controls";
 import { CalculatorPanel } from "@/components/calculator-fields";
 import { ResultCard } from "@/components/result-card";
+import { usePersistedInputs } from "@/hooks/use-persisted-inputs";
 import {
   generatePassword,
   MAX_PASSWORD_LENGTH,
@@ -18,6 +19,37 @@ const initialOptions: PasswordOptions = {
   symbols: false,
 };
 
+type PasswordInputs = { length: string; options: PasswordOptions };
+const initialInputs: PasswordInputs = { length: "16", options: initialOptions };
+
+function isUnknownRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isPasswordOptions(value: unknown): value is PasswordOptions {
+  return (
+    isUnknownRecord(value) &&
+    optionLabels.every(
+      ({ key }) => key in value && typeof value[key] === "boolean",
+    )
+  );
+}
+
+function isPasswordInputs(value: unknown): value is PasswordInputs {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("length" in value) ||
+    typeof value.length !== "string" ||
+    (value.length !== "" && !/^\d{1,20}$/.test(value.length)) ||
+    !("options" in value) ||
+    !isPasswordOptions(value.options)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 const optionLabels: { key: keyof PasswordOptions; label: string }[] = [
   { key: "lowercase", label: "Lowercase letters" },
   { key: "uppercase", label: "Uppercase letters" },
@@ -26,12 +58,15 @@ const optionLabels: { key: keyof PasswordOptions; label: string }[] = [
 ];
 
 export function PasswordGenerator() {
-  const [length, setLength] = useState("16");
-  const [options, setOptions] = useState(initialOptions);
+  const [inputs, setInputs] = usePersistedInputs(
+    "password-generator",
+    initialInputs,
+    isPasswordInputs,
+  );
+  const { length, options } = inputs;
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
-  const [copyMessage, setCopyMessage] = useState("");
 
   function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,7 +75,6 @@ export function PasswordGenerator() {
       setPassword(generated);
       setVisible(false);
       setError("");
-      setCopyMessage("");
     } catch (caught) {
       if (!(caught instanceof RangeError)) throw caught;
       setError(caught.message);
@@ -48,17 +82,18 @@ export function PasswordGenerator() {
     }
   }
 
-  function copyPassword() {
-    if (!password) return;
-    if (!navigator.clipboard) {
-      setCopyMessage("Clipboard is unavailable. Select and copy the password.");
-      return;
-    }
+  function reset() {
+    setInputs(initialInputs);
+    setPassword("");
+    setVisible(false);
+    setError("");
+  }
 
-    navigator.clipboard.writeText(password).then(
-      () => setCopyMessage("Password copied."),
-      () => setCopyMessage("Copy was blocked. Select and copy the password."),
-    );
+  function updateOptions(key: keyof PasswordOptions, checked: boolean) {
+    setInputs((current) => ({
+      ...current,
+      options: { ...current.options, [key]: checked },
+    }));
   }
 
   return (
@@ -71,12 +106,15 @@ export function PasswordGenerator() {
           >
             Password length
             <input
-              className="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="mt-2 block w-full rounded-lg border border-slate-300 bg-panel px-3 py-2.5 text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
               id="password-length"
               max={MAX_PASSWORD_LENGTH}
               min={MIN_PASSWORD_LENGTH}
               onChange={(event) => {
-                setLength(event.currentTarget.value);
+                setInputs((current) => ({
+                  ...current,
+                  length: event.currentTarget.value,
+                }));
                 setPassword("");
               }}
               required
@@ -98,10 +136,7 @@ export function PasswordGenerator() {
                     checked={options[key]}
                     className="h-4 w-4 accent-indigo-600"
                     onChange={(event) => {
-                      setOptions((current) => ({
-                        ...current,
-                        [key]: event.currentTarget.checked,
-                      }));
+                      updateOptions(key, event.currentTarget.checked);
                       setPassword("");
                     }}
                     type="checkbox"
@@ -121,11 +156,14 @@ export function PasswordGenerator() {
       </CalculatorPanel>
 
       <ResultCard
+        copyText={password || undefined}
         description={
           password
             ? "Generated locally with the browser's cryptographic random number generator."
-            : "Choose the length and character types for your password."
+            : "Your password will appear here after you generate it."
         }
+        emptyState="Choose the length and character types, then generate a password. The generated password is not stored."
+        onReset={reset}
         title="Generated password"
       >
         {password ? (
@@ -147,22 +185,9 @@ export function PasswordGenerator() {
                 />
                 Show password
               </label>
-              <Button onClick={copyPassword} variant="secondary">
-                Copy
-              </Button>
             </div>
-            {copyMessage ? (
-              <p aria-live="polite" className="text-sm text-slate-600">
-                {copyMessage}
-              </p>
-            ) : null}
           </div>
-        ) : (
-          <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
-            Your password will be shown here once generated. It is not stored or
-            sent anywhere.
-          </p>
-        )}
+        ) : null}
       </ResultCard>
     </div>
   );

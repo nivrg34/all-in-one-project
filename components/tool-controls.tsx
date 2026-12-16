@@ -3,7 +3,7 @@
 import { useState, type ButtonHTMLAttributes, type DragEvent } from "react";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "ghost";
 };
 
 export function Button({
@@ -12,14 +12,9 @@ export function Button({
   variant = "primary",
   ...props
 }: ButtonProps) {
-  const variantClasses =
-    variant === "primary"
-      ? "bg-indigo-600 text-white hover:bg-indigo-700 focus-visible:outline-indigo-600"
-      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:outline-slate-500";
-
   return (
     <button
-      className={`inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm transition duration-150 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 ${variantClasses} ${className}`}
+      className={`ui-button ui-button--${variant} ${className}`}
       type="button"
       {...props}
     >
@@ -30,10 +25,15 @@ export function Button({
 
 type FileDropBoxProps = {
   accept?: string;
+  description?: string;
   onFileSelect: (file: File) => void;
 };
 
-export function FileDropBox({ accept, onFileSelect }: FileDropBoxProps) {
+export function FileDropBox({
+  accept,
+  description,
+  onFileSelect,
+}: FileDropBoxProps) {
   const [isDragging, setIsDragging] = useState(false);
 
   function handleDrop(event: DragEvent<HTMLLabelElement>) {
@@ -45,7 +45,7 @@ export function FileDropBox({ accept, onFileSelect }: FileDropBoxProps) {
 
   return (
     <label
-      className={`block cursor-pointer rounded-3xl border-2 border-dashed p-8 text-center transition ${
+      className={`file-drop-box block min-h-dropzone cursor-pointer rounded-card border-2 border-dashed p-card text-center transition-colors ${
         isDragging
           ? "border-indigo-500 bg-indigo-50"
           : "border-line bg-panel-soft hover:border-indigo-400 hover:bg-indigo-50/60"
@@ -97,7 +97,10 @@ export function FileDropBox({ accept, onFileSelect }: FileDropBoxProps) {
         </span>
       </span>
       <span className="mt-1 block text-xs text-slate-500">
-        {accept ? `Accepted formats: ${accept}` : "Choose a file from your device"}
+        {description ??
+          (accept
+            ? `Accepted formats: ${accept}`
+            : "Choose a file from your device")}
       </span>
     </label>
   );

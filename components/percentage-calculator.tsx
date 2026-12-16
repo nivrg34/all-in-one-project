@@ -1,14 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Button } from "@/components/tool-controls";
+import { CalculatorPanel, CalculatorInput, CalculatorSelect, formatCalculatorNumber } from "@/components/calculator-fields";
 import { ResultCard } from "@/components/result-card";
-import {
-  CalculatorInput,
-  CalculatorPanel,
-  CalculatorSelect,
-  formatCalculatorNumber,
-} from "@/components/calculator-fields";
+import { usePersistedInputs } from "@/hooks/use-persisted-inputs";
 import {
   percentageChange,
   percentageFrom,
@@ -16,10 +10,17 @@ import {
 } from "@/lib/percentage";
 
 type Mode = "of" | "is" | "change";
+type PercentageInputs = { mode: Mode; first: string; second: string };
 type PercentageResult = {
   label: string;
   value: number;
   unit: "%" | "";
+};
+
+const initialInputs: PercentageInputs = {
+  mode: "of",
+  first: "",
+  second: "",
 };
 
 const modes = [
@@ -28,120 +29,134 @@ const modes = [
   { value: "change", label: "Find percentage change" },
 ] satisfies { value: Mode; label: string }[];
 
+function isPercentageInputs(value: unknown): value is PercentageInputs {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "mode" in value &&
+    (value.mode === "of" || value.mode === "is" || value.mode === "change") &&
+    "first" in value &&
+    typeof value.first === "string" &&
+    "second" in value &&
+    typeof value.second === "string"
+  );
+}
+
 export function PercentageCalculator() {
-  const [mode, setMode] = useState<Mode>("of");
-  const [first, setFirst] = useState("");
-  const [second, setSecond] = useState("");
-  const [result, setResult] = useState<PercentageResult | null>(null);
-  const [error, setError] = useState("");
+  const [inputs, setInputs] = usePersistedInputs(
+    "percentage-calculator",
+    initialInputs,
+    isPercentageInputs,
+  );
+  const bothValuesEntered = inputs.first.trim() !== "" && inputs.second.trim() !== "";
+  const firstValue = Number(inputs.first);
+  const secondValue = Number(inputs.second);
+  const firstError =
+    bothValuesEntered && !Number.isFinite(firstValue)
+      ? "Enter a valid number."
+      : bothValuesEntered && inputs.mode === "change" && firstValue === 0
+        ? "Percentage change needs a non-zero previous value."
+        : "";
+  const secondError =
+    bothValuesEntered && !Number.isFinite(secondValue)
+      ? "Enter a valid number."
+      : bothValuesEntered && inputs.mode === "is" && secondValue === 0
+        ? "The whole value must not be zero."
+        : "";
+  const validationError = firstError || secondError;
+  let result: PercentageResult | null = null;
 
-  function calculate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const firstValue = Number(first);
-    const secondValue = Number(second);
-    if (!Number.isFinite(firstValue) || !Number.isFinite(secondValue)) {
-      setError("Enter valid numbers in both fields.");
-      setResult(null);
-      return;
-    }
-
-    if (mode === "is" && secondValue === 0) {
-      setError("The whole value must not be zero.");
-      setResult(null);
-      return;
-    }
-    if (mode === "change" && firstValue === 0) {
-      setError("Percentage change is undefined from a zero baseline.");
-      setResult(null);
-      return;
-    }
-
-    setError("");
-    if (mode === "of") {
-      setResult({
+  if (bothValuesEntered) {
+    if (!validationError && inputs.mode === "of") {
+      result = {
         label: `${formatCalculatorNumber(firstValue)}% of ${formatCalculatorNumber(secondValue)}`,
         value: percentageOf(firstValue, secondValue),
         unit: "",
-      });
-    } else if (mode === "is") {
-      setResult({
+      };
+    } else if (!validationError && inputs.mode === "is") {
+      result = {
         label: `${formatCalculatorNumber(firstValue)} is what percent of ${formatCalculatorNumber(secondValue)}`,
         value: percentageFrom(firstValue, secondValue),
         unit: "%",
-      });
-    } else {
-      setResult({
+      };
+    } else if (!validationError) {
+      result = {
         label: "Percentage change",
         value: percentageChange(firstValue, secondValue),
         unit: "%",
-      });
+      };
     }
+  }
+
+  function reset() {
+    setInputs(initialInputs);
   }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <CalculatorPanel>
-        <form className="space-y-5" onSubmit={calculate}>
+        <div className="space-y-5">
           <CalculatorSelect
             id="percentage-mode"
             label="Calculation"
-            onChange={(value) => {
-              setMode(value);
-              setError("");
-              setResult(null);
-            }}
+            onChange={(mode) =>
+              setInputs((current) => ({ ...current, mode }))
+            }
             options={modes}
-            value={mode}
+            value={inputs.mode}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorInput
+              error={firstError}
               id="percentage-first"
               label={
-                mode === "of"
+                inputs.mode === "of"
                   ? "Percentage"
-                  : mode === "is"
+                  : inputs.mode === "is"
                     ? "Part"
                     : "Previous value"
               }
-              onChange={setFirst}
-              placeholder={mode === "of" ? "e.g. 15" : "e.g. 80"}
+              onChange={(first) =>
+                setInputs((current) => ({ ...current, first }))
+              }
+              placeholder={inputs.mode === "of" ? "e.g. 15" : "e.g. 80"}
               step="any"
-              value={first}
+              value={inputs.first}
             />
             <CalculatorInput
+              error={secondError}
               id="percentage-second"
               label={
-                mode === "of"
+                inputs.mode === "of"
                   ? "Value"
-                  : mode === "is"
+                  : inputs.mode === "is"
                     ? "Whole"
                     : "Current value"
               }
-              onChange={setSecond}
-              placeholder={mode === "of" ? "e.g. 200" : "e.g. 100"}
+              onChange={(second) =>
+                setInputs((current) => ({ ...current, second }))
+              }
+              placeholder={inputs.mode === "of" ? "e.g. 200" : "e.g. 100"}
               step="any"
-              value={second}
+              value={inputs.second}
             />
           </div>
-          {error ? (
-            <p aria-live="polite" className="text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit">Calculate</Button>
-        </form>
+        </div>
       </CalculatorPanel>
 
       <ResultCard
-        description={
+        copyText={
           result
-            ? result.label
-            : "Choose a calculation and enter two values to see the result."
+            ? `${result.label}: ${formatCalculatorNumber(result.value)}${result.unit}`
+            : undefined
         }
+        description={result?.label ?? "The result updates as you enter values."}
+        emptyState="Choose a calculation and enter two values to see the result."
+        onReset={reset}
         title="Your result"
       >
         {result ? (
-          <p className="text-3xl font-semibold tracking-tight text-indigo-700">
+          <p className="text-result font-bold tracking-tight text-accent-link">
             {formatCalculatorNumber(result.value)}
             {result.unit}
           </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import {
   CalculatorPanel,
@@ -8,6 +8,11 @@ import {
 } from "@/components/calculator-fields";
 import { Button, FileDropBox } from "@/components/tool-controls";
 import { ResultCard } from "@/components/result-card";
+import { usePersistedInputs } from "@/hooks/use-persisted-inputs";
+import {
+  getOperationSizeError,
+  MAX_OPERATION_SIZE_LABEL,
+} from "@/lib/file-limits";
 
 export type ImageToolMode = "compress" | "resize" | "convert" | "passport";
 type OutputFormat = "image/jpeg" | "image/png" | "image/webp";
@@ -34,6 +39,15 @@ type WorkerResponse = WorkerSuccess | WorkerFailure;
 
 type ProcessedImage = WorkerSuccess & {
   url: string;
+};
+type ImageSettings = {
+  format: OutputFormat;
+  quality: number;
+  maxWidth: string;
+  maxHeight: string;
+  passportSize: PassportSize;
+  focalX: number;
+  focalY: number;
 };
 
 const formatOptions: { value: OutputFormat; label: string }[] = [
@@ -103,20 +117,81 @@ function outputExtension(format: OutputFormat): string {
   return format === "image/jpeg" ? "jpg" : format.slice("image/".length);
 }
 
+function getImageFileError(file: File): string | null {
+  if (
+    !file.type.startsWith("image/") &&
+    !/\.(avif|bmp|gif|jpe?g|png|tiff?|webp)$/i.test(file.name)
+  ) {
+    return `"${file.name}" is not a supported image file. Choose an image.`;
+  }
+  return getOperationSizeError([file]);
+}
+
+function isOutputFormat(value: unknown): value is OutputFormat {
+  return value === "image/jpeg" || value === "image/png" || value === "image/webp";
+}
+
+function isPassportSize(value: unknown): value is PassportSize {
+  return value === "35x45" || value === "2x2";
+}
+
+function isImageSettings(value: unknown): value is ImageSettings {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "format" in value &&
+    isOutputFormat(value.format) &&
+    "quality" in value &&
+    typeof value.quality === "number" &&
+    Number.isInteger(value.quality) &&
+    value.quality >= 10 &&
+    value.quality <= 100 &&
+    "maxWidth" in value &&
+    typeof value.maxWidth === "string" &&
+    (value.maxWidth === "" || /^\d{1,6}$/.test(value.maxWidth)) &&
+    "maxHeight" in value &&
+    typeof value.maxHeight === "string" &&
+    (value.maxHeight === "" || /^\d{1,6}$/.test(value.maxHeight)) &&
+    "passportSize" in value &&
+    isPassportSize(value.passportSize) &&
+    "focalX" in value &&
+    typeof value.focalX === "number" &&
+    Number.isFinite(value.focalX) &&
+    value.focalX >= 0 &&
+    value.focalX <= 100 &&
+    "focalY" in value &&
+    typeof value.focalY === "number" &&
+    Number.isFinite(value.focalY) &&
+    value.focalY >= 0 &&
+    value.focalY <= 100
+  );
+}
+
 export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
   const [file, setFile] = useState<File | null>(null);
-  const [format, setFormat] = useState<OutputFormat>(() =>
-    mode === "passport" ? "image/jpeg" : "image/webp",
+  const initialSettings = useMemo<ImageSettings>(
+    () => ({
+      format: mode === "passport" ? "image/jpeg" : "image/webp",
+      quality: 85,
+      maxWidth: "1600",
+      maxHeight: "1600",
+      passportSize: "35x45",
+      focalX: 50,
+      focalY: 50,
+    }),
+    [mode],
   );
-  const [quality, setQuality] = useState(85);
-  const [maxWidth, setMaxWidth] = useState("1600");
-  const [maxHeight, setMaxHeight] = useState("1600");
-  const [passportSize, setPassportSize] = useState<PassportSize>("35x45");
-  const [focalX, setFocalX] = useState(50);
-  const [focalY, setFocalY] = useState(50);
+  const [settings, setSettings] = usePersistedInputs(
+    `image-${mode}`,
+    initialSettings,
+    isImageSettings,
+  );
+  const { format, quality, maxWidth, maxHeight, passportSize, focalX, focalY } =
+    settings;
   const [processed, setProcessed] = useState<ProcessedImage | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState("");
+  const [selectionError, setSelectionError] = useState("");
   const [status, setStatus] = useState("");
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
@@ -146,14 +221,17 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
     workerRef.current = null;
     clearProcessed();
     setFile(nextFile);
+    const validationError = getImageFileError(nextFile);
+    setSelectionError(validationError ?? "");
     setIsProcessing(false);
-    setError("");
+    setError(validationError ?? "");
     setStatus("");
   }
 
   function handleWorkerMessage(event: MessageEvent<unknown>) {
     if (!isWorkerResponse(event.data)) {
       setIsProcessing(false);
+      setStatus("");
       setError("The image worker returned an invalid response.");
       return;
     }
@@ -161,6 +239,7 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
 
     setIsProcessing(false);
     if (!event.data.ok) {
+      setStatus("");
       setError(event.data.error);
       return;
     }
@@ -180,6 +259,7 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
     worker.onerror = (event) => {
       event.preventDefault();
       setIsProcessing(false);
+      setStatus("");
       setError(
         event.message
           ? `Image worker failed: ${event.message}`
@@ -190,6 +270,7 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
     };
     worker.onmessageerror = () => {
       setIsProcessing(false);
+      setStatus("");
       setError("The image worker could not read its response.");
       worker.terminate();
       workerRef.current = null;
@@ -200,8 +281,8 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
 
   function processImage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file) {
-      setError("Choose an image before processing.");
+    if (!file || selectionError) {
+      setError(selectionError || "Choose an image before processing.");
       return;
     }
     const id = requestIdRef.current + 1;
@@ -239,6 +320,14 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
     }
   }
 
+  function cancelProcessing() {
+    requestIdRef.current += 1;
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    setIsProcessing(false);
+    setStatus("Processing cancelled. Your original image is unchanged.");
+  }
+
   const pageTitle =
     mode === "compress"
       ? "Compress image"
@@ -258,11 +347,16 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
           <div>
             <h2 className="font-semibold text-slate-950">Choose an image</h2>
             <p className="mt-1 text-sm leading-6 text-slate-500">
-              Files stay on this device. Processing runs in a Web Worker; images
-              over 64 megapixels are rejected to protect browser memory.
+              Files stay on this device and are processed in your browser.
+              Maximum file size: {MAX_OPERATION_SIZE_LABEL}; images over 64
+              megapixels are rejected to protect browser memory.
             </p>
           </div>
-          <FileDropBox accept="image/*" onFileSelect={selectFile} />
+          <FileDropBox
+            accept="image/*"
+            description={`JPEG, PNG, WebP, or another browser-supported image · up to ${MAX_OPERATION_SIZE_LABEL}`}
+            onFileSelect={selectFile}
+          />
           {file ? (
             <p className="truncate text-sm text-slate-600">
               Selected: <span className="font-medium">{file.name}</span> (
@@ -278,7 +372,10 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
                   className="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
                   max={16000}
                   min={1}
-                  onChange={(event) => setMaxWidth(event.currentTarget.value)}
+                  onChange={(event) => {
+                    const maxWidth = event.currentTarget.value;
+                    setSettings((current) => ({ ...current, maxWidth }));
+                  }}
                   required
                   type="number"
                   value={maxWidth}
@@ -290,7 +387,10 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
                   className="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
                   max={16000}
                   min={1}
-                  onChange={(event) => setMaxHeight(event.currentTarget.value)}
+                  onChange={(event) => {
+                    const maxHeight = event.currentTarget.value;
+                    setSettings((current) => ({ ...current, maxHeight }));
+                  }}
                   required
                   type="number"
                   value={maxHeight}
@@ -304,7 +404,9 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
               <CalculatorSelect
                 id="passport-size"
                 label="Photo size"
-                onChange={setPassportSize}
+                onChange={(passportSize) =>
+                  setSettings((current) => ({ ...current, passportSize }))
+                }
                 options={passportSizes}
                 value={passportSize}
               />
@@ -318,7 +420,10 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
                   className="mt-2 block w-full accent-indigo-600"
                   max={100}
                   min={0}
-                  onChange={(event) => setFocalX(Number(event.currentTarget.value))}
+                  onChange={(event) => {
+                    const focalX = Number(event.currentTarget.value);
+                    setSettings((current) => ({ ...current, focalX }));
+                  }}
                   type="range"
                   value={focalX}
                 />
@@ -329,7 +434,10 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
                   className="mt-2 block w-full accent-indigo-600"
                   max={100}
                   min={0}
-                  onChange={(event) => setFocalY(Number(event.currentTarget.value))}
+                  onChange={(event) => {
+                    const focalY = Number(event.currentTarget.value);
+                    setSettings((current) => ({ ...current, focalY }));
+                  }}
                   type="range"
                   value={focalY}
                 />
@@ -341,7 +449,9 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
             <CalculatorSelect
               id="image-format"
               label="Output format"
-              onChange={setFormat}
+              onChange={(format) =>
+                setSettings((current) => ({ ...current, format }))
+              }
               options={
                 mode === "compress"
                   ? formatOptions.filter((option) => option.value !== "image/png")
@@ -358,7 +468,10 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
                 className="mt-2 block w-full accent-indigo-600"
                 max={100}
                 min={10}
-                onChange={(event) => setQuality(Number(event.currentTarget.value))}
+                onChange={(event) => {
+                  const quality = Number(event.currentTarget.value);
+                  setSettings((current) => ({ ...current, quality }));
+                }}
                 type="range"
                 value={quality}
               />
@@ -375,17 +488,42 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
               {status}
             </p>
           ) : null}
-          <Button disabled={!file || isProcessing} type="submit">
+          {isProcessing ? (
+            <div className="space-y-2">
+              <progress
+                aria-label="Image processing progress"
+                className="h-2 w-full accent-indigo-600"
+              />
+              <Button onClick={cancelProcessing} variant="secondary">
+                Cancel
+              </Button>
+            </div>
+          ) : null}
+          <Button disabled={!file || Boolean(selectionError) || isProcessing} type="submit">
             {isProcessing ? "Processing..." : pageTitle}
           </Button>
         </form>
       </CalculatorPanel>
 
       <ResultCard
+        copyText={
+          processed && file
+            ? [
+                `${pageTitle} result: ${processed.outputWidth} x ${processed.outputHeight} px`,
+                `Original size: ${formatFileSize(file.size)}`,
+                `Processed size: ${formatFileSize(processed.blob.size)}`,
+              ].join("\n")
+            : undefined
+        }
         description={
           processed
             ? `${processed.outputWidth} x ${processed.outputHeight} px, ${processed.outputFormat.replace("image/", "").toUpperCase()}`
             : "The processed image and before/after file sizes will appear here."
+        }
+        emptyState={
+          mode === "passport" && selectedPassportSize
+            ? `Output size: ${selectedPassportSize.width} x ${selectedPassportSize.height} pixels. Select a photo to create the crop.`
+            : "Select an image and configure the output options to begin."
         }
         title={processed ? "Processed image" : "Your result"}
       >
@@ -428,13 +566,7 @@ export function ImageProcessor({ mode }: { mode: ImageToolMode }) {
               Download {outputExtension(processed.outputFormat).toUpperCase()}
             </a>
           </div>
-        ) : (
-          <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-500">
-            {mode === "passport" && selectedPassportSize
-              ? `Output size: ${selectedPassportSize.width} x ${selectedPassportSize.height} pixels.`
-              : "Select an image and configure the output options to begin."}
-          </p>
-        )}
+        ) : null}
       </ResultCard>
     </div>
   );
